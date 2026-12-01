@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Filesystem\Memory;
 
 use Componenta\Filesystem\{DirectoryEntrySourceInterface, DirectoryIterator, FilesystemEntryInterface, StoragePath, WritableFilesystemInterface};
+use Componenta\Filesystem\Exception\InvalidOperationException;
 use Psr\Http\Message\StreamFactoryInterface;
 
 /** Process-local reference implementation; not a shared or durable store. */
@@ -16,6 +17,21 @@ final class MemoryFilesystem implements WritableFilesystemInterface, DirectoryEn
     public function __construct(private readonly StreamFactoryInterface $streams)
     {
         $this->store = new MemoryStore();
+    }
+
+    // A storage object identifies one mutable process-local backend. Do not copy or persist it implicitly.
+    private function __clone() {}
+
+    /** @return never */
+    public function __serialize(): array
+    {
+        throw new InvalidOperationException('Memory storage cannot be serialized.');
+    }
+
+    /** @param array<mixed> $data */
+    public function __unserialize(array $data): void
+    {
+        throw new InvalidOperationException('Memory storage cannot be unserialized.');
     }
 
     public function file(StoragePath|string $path): MemoryFile

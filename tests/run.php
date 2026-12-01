@@ -42,5 +42,10 @@ for($i=0;$i<500;++$i){
     if($size>0)fails(SizeLimitExceededException::class,static fn()=>iterator_to_array($f->getIterator()->withMaxBytes($size-1)));
 }
 $other=new MemoryFilesystem($factory); $other->file('f')->write('different'); same('different',$other->file('f')->read()); same($bytes,$f->read());
+fails(Error::class,static fn()=>clone $fs);
+fails(InvalidOperationException::class,static fn()=>serialize($fs));
+fails(InvalidOperationException::class,static fn()=>serialize($f));
+$class=MemoryFilesystem::class;
+fails(InvalidOperationException::class,static fn()=>unserialize('O:'.strlen($class).':"'.$class.'":0:{}'));
 if($checks<2500)throw new RuntimeException('Incomplete suite');
 printf("PASS memory: %d checks (%s)\n",$checks,$factoryClass);

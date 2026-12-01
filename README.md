@@ -21,3 +21,5 @@ Not durable, shared between workers, or suitable as production object storage. A
 ## Development
 
 Use the explicit pinned dependency fixture described in [Testing](docs/testing.md) until stable dependency releases are verified. Run `composer test`; CI exercises PHP 8.4/8.5 with the actual Guzzle stream factory.
+
+Storage instances have a single process-local identity. Cloning and PHP serialization/deserialization are prohibited; serializing a bound file or directory handle also fails rather than implicitly persisting the entire storage contents. Create a new storage instance for isolation.
