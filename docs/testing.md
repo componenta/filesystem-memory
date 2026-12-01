@@ -1,0 +1,9 @@
+# Testing
+
+The standalone runner uses a real Guzzle PSR-17 factory by default. It executes the portable writable storage contract from the installed core package, then tests input stream ownership, size-limit failures, tree copying/moving and 500 seeded binary content round trips.
+
+Until the dependency releases exist, CI explicitly checks out the core and StreamReader at reviewed commit IDs. It uses path repositories with declared development versions in the root fixture only; it does not mark development code as a stable release. The production manifest continues to require the intended stable version ranges. No registry-only installation has been verified by this fixture.
+
+To reproduce CI locally, use the checkout IDs and commands in [ci.yml](../.github/workflows/ci.yml), or install a compatible stable dependency set once available. Run `composer test` afterwards. `composer analyse` is a separate PHPStan entry point; no static-analysis result is asserted here.
+
+For controlled offline runs, the runner accepts an explicit autoloader and test-only stream factory through environment variables. These are fixture switches, not production configuration. Offline test doubles are not evidence of compatibility with the actual Guzzle package.
