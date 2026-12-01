@@ -1,0 +1,14 @@
+{
+    "name": "componenta/filesystem-memory",
+    "description": "Process-local reference filesystem adapter",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "componenta/filesystem": "^1.0",
+        "componenta/stream-reader": "^1.0",
+        "psr/http-factory": "^1.1"
+    },
+    "autoload": {"psr-4": {"Componenta\\Filesystem\\Memory\\": "src/"}},
+    "extra": {"branch-alias": {"dev-main": "1.0.x-dev"}}
+}
