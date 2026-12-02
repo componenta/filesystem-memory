@@ -119,6 +119,16 @@ final class MemoryStore
         $this->writeAt($path, $content, WriteMode::Upsert, $now);
     }
 
+    public function createDirectoryExclusive(StoragePath $path): void
+    {
+        $now = $this->clock?->now();
+        $parent = $this->requireParent($path);
+        $key = self::key($path);
+        if (array_key_exists($key, $this->nodes)) throw new EntryAlreadyExistsException('Destination already exists.');
+        $this->add($key, null, $parent, self::newMetadata(null, $now));
+        $this->touchDirectory($parent, $now);
+    }
+
     public function createDirectory(StoragePath $path, bool $recursive): void
     {
         $now = $this->clock?->now();

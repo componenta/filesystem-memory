@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Componenta\Filesystem\Memory;
 
-use Componenta\Filesystem\{CopyableDirectoryInterface, CreatableDirectoryInterface, DirectoryInterface, DirectoryIterator, DirectoryMetadata, DirectoryMetadataProviderInterface, MovableDirectoryInterface, RecursiveDeletableDirectoryInterface, StoragePath, TreeImportableDirectoryInterface, WritableDirectoryInterface};
+use Componenta\Filesystem\{CopyableDirectoryInterface, DirectoryInterface, DirectoryIterator, DirectoryMetadata, DirectoryMetadataProviderInterface, ExclusiveCreatableDirectoryInterface, MovableDirectoryInterface, RecursiveDeletableDirectoryInterface, StoragePath, TreeImportableDirectoryInterface, WritableDirectoryInterface};
 
-final class MemoryDirectory implements DirectoryMetadataProviderInterface, TreeImportableDirectoryInterface, WritableDirectoryInterface, CreatableDirectoryInterface, RecursiveDeletableDirectoryInterface, CopyableDirectoryInterface, MovableDirectoryInterface
+final class MemoryDirectory implements DirectoryMetadataProviderInterface, TreeImportableDirectoryInterface, WritableDirectoryInterface, ExclusiveCreatableDirectoryInterface, RecursiveDeletableDirectoryInterface, CopyableDirectoryInterface, MovableDirectoryInterface
 {
     public string $name { get => $this->path->basename; }
     public ?self $parent { get => $this->path->parent === null ? null : $this->filesystem->directory($this->path->parent); }
@@ -26,6 +26,7 @@ final class MemoryDirectory implements DirectoryMetadataProviderInterface, TreeI
         $this->store->importTree($source, $this->path, $maxEntries, $maxBytes);
     }
     public function create(bool $recursive = false): void { $this->store->createDirectory($this->path, $recursive); }
+    public function createExclusive(): void { $this->store->createDirectoryExclusive($this->path); }
     public function delete(): void { $this->store->delete($this->path, true); }
     public function deleteRecursively(): void { $this->store->delete($this->path, true, true); }
     public function copyTo(StoragePath $destination): self
