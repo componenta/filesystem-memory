@@ -114,4 +114,8 @@ ok('clocked creation',null,static fn()=>$timed->file('0')->write(''));
 ok('clocked file metadata',[0,'2026-01-01','2026-01-01'],static function()use($timed){
     $m=$timed->file('0')->metadata();return [$m->size,$m->createdAt?->format('Y-m-d'),$m->modifiedAt?->format('Y-m-d')];
 });
+ok('clocked exclusive directory creation',null,static fn()=>$timed->directory('exclusive')->createExclusive());
+ok('exclusive creation metadata','2026-01-01',static fn()=>$timed->directory('exclusive')->metadata()->createdAt?->format('Y-m-d'));
+ok('clocked directory copy','copied',static fn()=>$timed->directory('exclusive')->copyTo(new StoragePath('copied'))->path->value);
+ok('copied directory metadata','2026-01-01',static fn()=>$timed->directory('copied')->metadata()->createdAt?->format('Y-m-d'));
 printf("PASS memory public store invariants: %d checks\n",$checks);

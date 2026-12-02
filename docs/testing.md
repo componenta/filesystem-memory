@@ -22,4 +22,4 @@ The automatic operator audit exposed exact-limit and iterator-termination gaps. 
 
 The independent `store-invariants.php` suite checks public outcomes and complete namespace snapshots after successes and rejected operations, including empty files, numeric names, wrong entry kinds, conditional writes, subtree transfers, import budgets and clocked metadata. Unexpected native errors are captured as failed operation-specific assertions with their type and message, not treated as successful contract outcomes.
 
-The audit integration fixture pins Core `72987a34d1c89db03157af67aec70c0d3c751dd2` for the deterministic UTF-8 glob behavior and updated verification tools. Production dependency ranges are unchanged.
+The audit integration fixture pins Core `787bec4ba15ba0e5f759bc3150e11cb4e2b5d272` for the deterministic UTF-8 glob behavior and updated verification tools. Production dependency ranges are unchanged.
