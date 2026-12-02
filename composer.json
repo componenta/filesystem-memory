@@ -28,6 +28,8 @@
         "test": "@php tests/stream-failures.php",
         "analyse": "@php vendor/bin/phpstan analyse src --level=max --no-progress",
         "coverage": "@php .ci/filesystem/tests/Tools/coverage.php .",
-        "mutate:targeted": "@php .ci/filesystem/tests/Tools/mutation.php ."
+        "mutate:targeted": "@php .ci/filesystem/tests/Tools/mutation.php .",
+        "mutate:automatic": "@php .ci/filesystem/tests/Tools/mutation-auto.php .",
+        "mutate:report": "@php .ci/filesystem/tests/Tools/mutation-auto-report.php ."
     }
 }
