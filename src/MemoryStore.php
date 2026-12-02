@@ -117,8 +117,8 @@ final class MemoryStore
         $key = self::key($path);
         $parent = $this->requireParent($path);
         $exists = array_key_exists($key, $this->nodes);
+        if ($exists && $mode === WriteMode::Create) throw new EntryAlreadyExistsException('Destination already exists.');
         if ($exists && $this->nodes[$key] === null) throw new EntryTypeMismatchException('Cannot write a directory.');
-        if ($exists && $mode === WriteMode::Create) throw new EntryAlreadyExistsException('File already exists.');
         if (!$exists && $mode === WriteMode::Replace) throw new EntryNotFoundException('File does not exist.');
         $previous = $this->metadata[$key] ?? null;
         $metadata = $now === null && $previous === null ? null : new FileMetadata(

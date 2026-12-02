@@ -28,4 +28,13 @@ $lease=TemporaryResource::createDirectory($storage->root);
 same('2026-01-02T03:04:05.123456Z',$lease->entry->metadata()->createdAt->format('Y-m-d\TH:i:s.u\Z'));
 $lease->close();
 same(false,$lease->entry->exists());
+// Conditional stream creation also rejects an occupied directory, never
+// reclassifying a wrong-kind parent as a target collision.
+$storage->directory('occupied-dir')->create();
+$input=$factory->createStream('wrong');
+try {
+    fails(EntryAlreadyExistsException::class,static fn()=>$storage->file('occupied-dir')->writeStreamWithMode($input,\Componenta\Filesystem\WriteMode::Create));
+    same(true,$storage->directory('occupied-dir')->exists());
+    same(true,$input->isReadable());
+} finally {$input->close();}
 printf("PASS memory temporary resources: %d additional checks\n",$checks-$before);
