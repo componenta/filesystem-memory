@@ -46,3 +46,7 @@ With a PSR-20 clock, root creation is sampled during storage construction. Direc
 ## Temporary resources
 
 `MemoryDirectory` supports exclusive non-recursive creation through `createExclusive()`. It checks the complete namespace (including files at the address), and samples the optional clock before inspecting mutable state. `TemporaryResource::createFile($parent)` and `TemporaryResource::createDirectory($parent)` allocate ordinary logical entries with explicit close/release semantics. No destructor or expiry removes entries. Keep the allocated path and its ancestors under exclusive application control until cleanup or release. See the core temporary-resource contract.
+
+## Explicit timestamp updates
+
+File and directory handles implement `TimestampWritableEntryInterface`. `setTimestamps($modifiedAt, $accessedAt)` modifies only existing entries, preserves their creation time, and does not consult the clock. Dates retain microsecond precision and are normalized to UTC. Reads do not automatically update access time. Ordinary writes or namespace changes update the relevant modification timestamp using the configured clock, or invalidate it to null when no clock is available. An explicitly assigned access timestamp is retained until deletion, including content replacement and same-storage moves; copies/imports receive new metadata rather than preserving timestamps. Explicit updates work even without a clock, and later writes still report the current size.

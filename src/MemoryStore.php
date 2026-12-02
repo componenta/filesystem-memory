@@ -15,7 +15,7 @@ final class MemoryStore
     private array $nodes = ['/'=>null];
     /** @var array<string, array<string, true>> */
     private array $children = ['/'=>[]];
-    /** @var array<string, FileMetadata|DirectoryMetadata> Only present when a clock is configured. */
+    /** @var array<string, FileMetadata|DirectoryMetadata> Clock observations and explicit timestamp updates. */
     private array $metadata = [];
 
     public function __construct(private readonly ?ClockInterface $clock = null)
@@ -28,8 +28,13 @@ final class MemoryStore
 
     private function touchDirectory(string $key, ?\DateTimeImmutable $now): void
     {
-        if ($now !== null) {
-            $this->metadata[$key] = new DirectoryMetadata($this->metadata[$key]->createdAt ?? $now, $now);
+        $previous = $this->metadata[$key] ?? null;
+        if ($now !== null || $previous !== null) {
+            $this->metadata[$key] = new DirectoryMetadata(
+                $previous === null ? $now : $previous->createdAt,
+                $now,
+                $previous?->accessedAt,
+            );
         }
     }
 
@@ -87,6 +92,20 @@ final class MemoryStore
         return $metadata instanceof DirectoryMetadata ? $metadata : new DirectoryMetadata();
     }
 
+    public function setTimestamps(StoragePath $path, bool $directory, \DateTimeImmutable $modifiedAt, \DateTimeImmutable $accessedAt): void
+    {
+        $key = $this->requireNode($path, $directory);
+        $previous = $this->metadata[$key] ?? null;
+        $this->metadata[$key] = $directory
+            ? new DirectoryMetadata($previous?->createdAt, $modifiedAt, $accessedAt)
+            : new FileMetadata(
+                strlen($this->nodes[$key] ?? throw new \LogicException('Expected file content.')),
+                $previous?->createdAt,
+                $modifiedAt,
+                $accessedAt,
+            );
+    }
+
     public function write(StoragePath $path, string $content, WriteMode $mode): void
     {
         // Sample an injected clock before observing mutable store state.
@@ -101,7 +120,13 @@ final class MemoryStore
         if ($exists && $this->nodes[$key] === null) throw new EntryTypeMismatchException('Cannot write a directory.');
         if ($exists && $mode === WriteMode::Create) throw new EntryAlreadyExistsException('File already exists.');
         if (!$exists && $mode === WriteMode::Replace) throw new EntryNotFoundException('File does not exist.');
-        $metadata = $now === null ? null : new FileMetadata(strlen($content), $this->metadata[$key]->createdAt ?? $now, $now);
+        $previous = $this->metadata[$key] ?? null;
+        $metadata = $now === null && $previous === null ? null : new FileMetadata(
+            strlen($content),
+            $previous === null ? $now : $previous->createdAt,
+            $now,
+            $previous?->accessedAt,
+        );
         if ($exists) {
             $this->nodes[$key] = $content;
             if ($metadata !== null) $this->metadata[$key] = $metadata;

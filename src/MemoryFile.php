@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Componenta\Filesystem\Memory;
 
-use Componenta\Filesystem\{AppendableFileInterface, ConditionalStreamWritableFileInterface, ConditionalWritableFileInterface, CopyableFileInterface, DeletableFileInterface, FileIterator, FileMetadata, FileMetadataProviderInterface, FileReadSourceInterface, MovableFileInterface, RangeReadableFileInterface, StoragePath, WriteMode};
+use Componenta\Filesystem\{AppendableFileInterface, ConditionalStreamWritableFileInterface, ConditionalWritableFileInterface, CopyableFileInterface, DeletableFileInterface, FileIterator, FileMetadata, FileMetadataProviderInterface, FileReadSourceInterface, MovableFileInterface, RangeReadableFileInterface, StoragePath, TimestampWritableEntryInterface, WriteMode};
 use Componenta\Filesystem\Exception\{InvalidOperationException, ReadException, SizeLimitExceededException, WriteException};
 use Componenta\Stdlib\{StreamReader, StreamReadMode};
 use Componenta\Stdlib\Exception\StreamSizeLimitException;
 use Psr\Http\Message\{StreamFactoryInterface, StreamInterface};
 
-final class MemoryFile implements ConditionalWritableFileInterface, ConditionalStreamWritableFileInterface, AppendableFileInterface, DeletableFileInterface, RangeReadableFileInterface, CopyableFileInterface, MovableFileInterface, FileMetadataProviderInterface, FileReadSourceInterface
+final class MemoryFile implements ConditionalWritableFileInterface, ConditionalStreamWritableFileInterface, AppendableFileInterface, DeletableFileInterface, RangeReadableFileInterface, CopyableFileInterface, MovableFileInterface, FileMetadataProviderInterface, FileReadSourceInterface, TimestampWritableEntryInterface
 {
     public string $name { get => $this->path->basename; }
     public ?string $extension { get => $this->path->extension; }
@@ -79,6 +79,10 @@ final class MemoryFile implements ConditionalWritableFileInterface, ConditionalS
         }
     }
     public function metadata(): FileMetadata { return $this->store->metadata($this->path); }
+    public function setTimestamps(\DateTimeImmutable $modifiedAt, \DateTimeImmutable $accessedAt): void
+    {
+        $this->store->setTimestamps($this->path, false, $modifiedAt, $accessedAt);
+    }
     public function write(string $content): void { $this->writeWithMode($content, WriteMode::Upsert); }
     public function writeWithMode(string $content, WriteMode $mode): void { $this->store->write($this->path, $content, $mode); }
     public function writeStream(StreamInterface $stream, ?int $maxBytes = null): void
