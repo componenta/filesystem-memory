@@ -22,7 +22,7 @@ The automatic operator audit exposed exact-limit and iterator-termination gaps. 
 
 The independent `store-invariants.php` suite checks public outcomes and complete namespace snapshots after successes and rejected operations, including empty files, numeric names, wrong entry kinds, conditional writes, subtree transfers, import budgets and clocked metadata. Unexpected native errors are captured as failed operation-specific assertions with their type and message, not treated as successful contract outcomes.
 
-The audit integration fixture pins Core `222b866809046226ecb1de4b1f5b0f67e8775f46` for the deterministic UTF-8 glob behavior and updated verification tools. Production dependency ranges are unchanged.
+The audit integration fixture pins Core `65a22d110db338eef8569e6c23808d3a22b7b113` for the deterministic UTF-8 glob behavior and updated verification tools. Production dependency ranges are unchanged.
 
 The remaining surviving `touchDirectory` guard mutation allocates all-null directory metadata instead of omitting it when no clock or previous metadata exists. Both return equivalent public metadata under those conditions. The guard is retained for resource efficiency; no mutation is excluded from the raw score.
 
@@ -31,3 +31,5 @@ Additional fault injection verifies a seekable wrapper that silently ignores rew
 Run 46915411595 verified the post-rewind validation on PHP 8.4 and 8.5, including 57 stream-failure assertions, maximum-level PHPStan and all 13 targeted mutation probes. Line coverage was 269/271 (99.26%).
 
 The core fixture now includes per-part type, nonempty string, line/chunk and cumulative byte-budget verification in `FileIterator`, together with directory cursor lifecycle regressions. All production dependency constraints remain unchanged.
+
+Core integration fixture includes whole-path validation, equivalent join admission and inline iterator checks. The production constraints are unchanged; CI exercises the same Memory behavior against the optimized Core revision.
