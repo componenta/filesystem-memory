@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Componenta\Filesystem\Memory;
 
-use Componenta\Filesystem\{AppendableFileInterface, ConditionalWritableFileInterface, CopyableFileInterface, DeletableFileInterface, FileIterator, FileMetadata, FileMetadataProviderInterface, FileReadSourceInterface, MovableFileInterface, RangeReadableFileInterface, StoragePath, WriteMode};
+use Componenta\Filesystem\{AppendableFileInterface, ConditionalStreamWritableFileInterface, ConditionalWritableFileInterface, CopyableFileInterface, DeletableFileInterface, FileIterator, FileMetadata, FileMetadataProviderInterface, FileReadSourceInterface, MovableFileInterface, RangeReadableFileInterface, StoragePath, WriteMode};
 use Componenta\Filesystem\Exception\{InvalidOperationException, ReadException, SizeLimitExceededException, WriteException};
 use Componenta\Stdlib\{StreamReader, StreamReadMode};
 use Componenta\Stdlib\Exception\StreamSizeLimitException;
 use Psr\Http\Message\{StreamFactoryInterface, StreamInterface};
 
-final class MemoryFile implements ConditionalWritableFileInterface, AppendableFileInterface, DeletableFileInterface, RangeReadableFileInterface, CopyableFileInterface, MovableFileInterface, FileMetadataProviderInterface, FileReadSourceInterface
+final class MemoryFile implements ConditionalWritableFileInterface, ConditionalStreamWritableFileInterface, AppendableFileInterface, DeletableFileInterface, RangeReadableFileInterface, CopyableFileInterface, MovableFileInterface, FileMetadataProviderInterface, FileReadSourceInterface
 {
     public string $name { get => $this->path->basename; }
     public ?string $extension { get => $this->path->extension; }
@@ -78,15 +78,19 @@ final class MemoryFile implements ConditionalWritableFileInterface, AppendableFi
             $offset += $length;
         }
     }
-    public function metadata(): FileMetadata { return new FileMetadata(strlen($this->read())); }
+    public function metadata(): FileMetadata { return $this->store->metadata($this->path); }
     public function write(string $content): void { $this->writeWithMode($content, WriteMode::Upsert); }
     public function writeWithMode(string $content, WriteMode $mode): void { $this->store->write($this->path, $content, $mode); }
     public function writeStream(StreamInterface $stream, ?int $maxBytes = null): void
     {
+        $this->writeStreamWithMode($stream, WriteMode::Upsert, $maxBytes);
+    }
+    public function writeStreamWithMode(StreamInterface $stream, WriteMode $mode, ?int $maxBytes = null): void
+    {
         try { $content = StreamReader::read($stream, $maxBytes, StreamReadMode::Consume); }
         catch (StreamSizeLimitException $e) { throw new SizeLimitExceededException('Stream exceeds byte limit.', previous: $e); }
         catch (\RuntimeException $e) { throw new WriteException('Cannot consume input stream.', previous: $e); }
-        $this->write($content);
+        $this->writeWithMode($content, $mode);
     }
     public function append(string $content): void { $this->store->append($this->path, $content); }
     public function delete(): void { $this->store->delete($this->path, false); }

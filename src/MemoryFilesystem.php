@@ -7,6 +7,7 @@ namespace Componenta\Filesystem\Memory;
 use Componenta\Filesystem\{DirectoryEntrySourceInterface, DirectoryIterator, FilesystemEntryInterface, StoragePath, WritableFilesystemInterface};
 use Componenta\Filesystem\Exception\InvalidOperationException;
 use Psr\Http\Message\StreamFactoryInterface;
+use Psr\Clock\ClockInterface;
 
 /** Process-local reference implementation; not a shared or durable store. */
 final class MemoryFilesystem implements WritableFilesystemInterface, DirectoryEntrySourceInterface
@@ -14,9 +15,9 @@ final class MemoryFilesystem implements WritableFilesystemInterface, DirectoryEn
     public MemoryDirectory $root { get => $this->directory(); }
     private readonly MemoryStore $store;
 
-    public function __construct(private readonly StreamFactoryInterface $streams)
+    public function __construct(private readonly StreamFactoryInterface $streams, ?ClockInterface $clock = null)
     {
-        $this->store = new MemoryStore();
+        $this->store = new MemoryStore($clock);
     }
 
     // A storage object identifies one mutable process-local backend. Do not copy or persist it implicitly.

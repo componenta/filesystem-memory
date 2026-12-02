@@ -7,3 +7,5 @@ Until the dependency releases exist, CI explicitly checks out the core and Strea
 To reproduce CI locally, use the checkout IDs and commands in [ci.yml](../.github/workflows/ci.yml), or install a compatible stable dependency set once available. Run `composer test` afterwards. `composer analyse` is a separate PHPStan entry point; no static-analysis result is asserted here.
 
 For controlled offline runs, the runner accepts an explicit autoloader and test-only stream factory through environment variables. These are fixture switches, not production configuration. Offline test doubles are not evidence of compatibility with the actual Guzzle package.
+
+The new metadata/transfer runner includes the original standalone suite (3043 checks) and 42 additional checks with a deterministic PSR-20 clock, conditional stream writes, isolated stores, timestamp copy/move semantics and injected clock failure. This was executed on PHP 8.4.24/Linux with the offline native fixture and a local declaration of the PSR-20 interface; the real Composer dependency and Guzzle path are verified separately by CI.

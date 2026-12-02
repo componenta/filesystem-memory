@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: componenta/filesystem
-          ref: 2a8b8db8bb16325f9398052cc49d9b6479022161
+          ref: 3f8a90bb06d97fa15158f31df285050fefb3b5d8
           path: .ci/filesystem
           persist-credentials: false
       - uses: actions/checkout@v4

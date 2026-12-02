@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Componenta\Filesystem\Memory;
 
-use Componenta\Filesystem\{StoragePath, WriteMode};
+use Componenta\Filesystem\{FileMetadata, StoragePath, WriteMode};
+use Psr\Clock\ClockInterface;
 use Componenta\Filesystem\Exception\{DirectoryNotEmptyException, EntryAlreadyExistsException, EntryNotFoundException, EntryTypeMismatchException, InvalidOperationException};
 
 /** @internal Indexed tree, string data for files, null for directories. */
@@ -14,6 +15,10 @@ final class MemoryStore
     private array $nodes = ['/'=>null];
     /** @var array<string, array<string, true>> */
     private array $children = ['/'=>[]];
+    /** @var array<string, FileMetadata> Only present when a clock is configured. */
+    private array $metadata = [];
+
+    public function __construct(private readonly ?ClockInterface $clock = null) {}
 
     private static function key(StoragePath $path): string { return '/' . $path->value; }
     private static function path(string $key): StoragePath { return new StoragePath(substr($key, 1)); }
@@ -39,11 +44,12 @@ final class MemoryStore
         return $this->requireNode($parent, true);
     }
 
-    private function add(string $key, ?string $content, string $parent): void
+    private function add(string $key, ?string $content, string $parent, ?FileMetadata $metadata = null): void
     {
         $this->nodes[$key] = $content;
         $this->children[$parent][$key] = true;
         if ($content === null) $this->children[$key] = [];
+        if ($metadata !== null) $this->metadata[$key] = $metadata;
     }
 
     public function read(StoragePath $path): string
@@ -54,7 +60,19 @@ final class MemoryStore
         return $content;
     }
 
+    public function metadata(StoragePath $path): FileMetadata
+    {
+        $key = $this->requireNode($path, false);
+        return $this->metadata[$key] ?? new FileMetadata(strlen($this->nodes[$key] ?? throw new \LogicException('Expected file content.')));
+    }
+
     public function write(StoragePath $path, string $content, WriteMode $mode): void
+    {
+        // Sample an injected clock before observing mutable store state.
+        $this->writeAt($path, $content, $mode, $this->clock?->now());
+    }
+
+    private function writeAt(StoragePath $path, string $content, WriteMode $mode, ?\DateTimeImmutable $now): void
     {
         $key = self::key($path);
         $parent = $this->requireParent($path);
@@ -62,15 +80,19 @@ final class MemoryStore
         if ($exists && $this->nodes[$key] === null) throw new EntryTypeMismatchException('Cannot write a directory.');
         if ($exists && $mode === WriteMode::Create) throw new EntryAlreadyExistsException('File already exists.');
         if (!$exists && $mode === WriteMode::Replace) throw new EntryNotFoundException('File does not exist.');
-        if ($exists) $this->nodes[$key] = $content;
-        else $this->add($key, $content, $parent);
+        $metadata = $now === null ? null : new FileMetadata(strlen($content), $this->metadata[$key]->createdAt ?? $now, $now);
+        if ($exists) {
+            $this->nodes[$key] = $content;
+            if ($metadata !== null) $this->metadata[$key] = $metadata;
+        } else $this->add($key, $content, $parent, $metadata);
     }
 
     public function append(StoragePath $path, string $content): void
     {
+        $now = $this->clock?->now();
         $key = self::key($path);
         if (array_key_exists($key, $this->nodes)) $content = $this->read($path) . $content;
-        $this->write($path, $content, WriteMode::Upsert);
+        $this->writeAt($path, $content, WriteMode::Upsert, $now);
     }
 
     public function createDirectory(StoragePath $path, bool $recursive): void
@@ -107,7 +129,7 @@ final class MemoryStore
     private function remove(string $key): void
     {
         $parent = self::path($key)->parent ?? throw new InvalidOperationException('Cannot remove storage root.');
-        unset($this->children[self::key($parent)][$key], $this->children[$key], $this->nodes[$key]);
+        unset($this->children[self::key($parent)][$key], $this->children[$key], $this->nodes[$key], $this->metadata[$key]);
     }
 
     public function delete(StoragePath $path, bool $directory, bool $recursive = false): void
@@ -135,6 +157,7 @@ final class MemoryStore
 
     public function transfer(StoragePath $source, StoragePath $destination, bool $directory, bool $move): void
     {
+        $now = $move ? null : $this->clock?->now();
         $sourceKey = $this->requireNode($source, $directory);
         if ($source->isRoot || $source->equals($destination) || $source->isAncestorOf($destination)) {
             throw new InvalidOperationException('Invalid transfer destination.');
@@ -149,9 +172,12 @@ final class MemoryStore
             $target = $destinationKey . substr($key, strlen($sourceKey));
             $targetPath = self::path($target);
             $parent = $targetPath->parent ?? throw new \LogicException('Unexpected root.');
-            $plan[] = [$target, $this->nodes[$key], self::key($parent)];
+            $content = $this->nodes[$key];
+            $metadata = $move ? ($this->metadata[$key] ?? null)
+                : ($now !== null && $content !== null ? new FileMetadata(strlen($content), $now, $now) : null);
+            $plan[] = [$target, $content, self::key($parent), $metadata];
         }
-        foreach ($plan as [$target, $content, $parent]) $this->add($target, $content, $parent);
+        foreach ($plan as [$target, $content, $parent, $metadata]) $this->add($target, $content, $parent, $metadata);
         if ($move) foreach (array_reverse($keys) as $key) $this->remove($key);
     }
 }
