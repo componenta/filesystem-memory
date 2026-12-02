@@ -25,7 +25,10 @@
         "phpstan/phpstan": "^2.1"
     },
     "scripts": {
-        "test": "@php tests/stream-failures.php",
+        "test": [
+            "@php tests/store-invariants.php",
+            "@php tests/stream-failures.php"
+        ],
         "analyse": "@php vendor/bin/phpstan analyse src --level=max --no-progress",
         "coverage": "@php .ci/filesystem/tests/Tools/coverage.php .",
         "mutate:targeted": "@php .ci/filesystem/tests/Tools/mutation.php .",

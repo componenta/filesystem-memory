@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+use Componenta\Filesystem\{DirectoryTraversalMode, StoragePath, WriteMode};
+use Componenta\Filesystem\Exception\{DirectoryNotEmptyException, EntryAlreadyExistsException, EntryNotFoundException, EntryTypeMismatchException, InvalidOperationException, SizeLimitExceededException};
+use Componenta\Filesystem\Memory\MemoryFilesystem;
+
+error_reporting(E_ALL);
+set_error_handler(static function (int $severity,string $message,string $file,int $line): bool {
+    if (!(error_reporting() & $severity)) return false;
+    throw new ErrorException($message,0,$severity,$file,$line);
+});
+require getenv('COMPONENTA_TEST_AUTOLOAD') ?: dirname(__DIR__).'/vendor/autoload.php';
+if ($fixture=getenv('COMPONENTA_TEST_FIXTURE')) require $fixture;
+$factoryClass=getenv('COMPONENTA_TEST_STREAM_FACTORY') ?: GuzzleHttp\Psr7\HttpFactory::class;
+$factory=new $factoryClass();
+$checks=0;
+
+// Observe success and failure as data. A public operation that throws an
+// unexpected native error must fail the specific contract assertion.
+function result(string $label,mixed $expected,callable $operation): mixed {
+    ++$GLOBALS['checks'];
+    try {
+        $value=$operation();
+        $actual=['success',$value];
+    } catch (Throwable $e) {
+        $value=null;
+        $actual=['exception',$e::class,$e->getMessage()];
+    }
+    $comparable=$actual[0]==='exception'?array_slice($actual,0,2):$actual;
+    if ($expected!==$comparable) {
+        throw new RuntimeException($label.': '.var_export(['expected'=>$expected,'actual'=>$actual],true));
+    }
+    return $value;
+}
+function ok(string $label,mixed $expected,callable $operation): mixed {
+    return result($label,['success',$expected],$operation);
+}
+function rejects(string $label,string $type,callable $operation): void {
+    result($label,['exception',$type],$operation);
+}
+function snapshot(MemoryFilesystem $fs): array {
+    $entries=[];
+    foreach ($fs->root->getIterator()->withMode(DirectoryTraversalMode::Recursive) as $entry) {
+        $entries['/'.$entry->path->value]=$entry instanceof \Componenta\Filesystem\FileInterface?$entry->read():null;
+    }
+    ksort($entries,SORT_STRING);
+    return $entries;
+}
+
+$fs=new MemoryFilesystem($factory);
+ok('root is an existing directory',true,static fn()=>$fs->root->exists());
+ok('absent file',false,static fn()=>$fs->file('0')->exists());
+ok('absent directory',false,static fn()=>$fs->directory('0')->exists());
+rejects('read absent file',EntryNotFoundException::class,static fn()=>$fs->file('0')->read());
+ok('mkdir',null,static fn()=>$fs->directory('0')->create());
+ok('occupied directory is not a file',false,static fn()=>$fs->file('0')->exists());
+ok('new directory empty',[],static fn()=>iterator_to_array($fs->directory('0'),false));
+ok('new directory timestamps unavailable',[null,null,null],static function()use($fs){
+    $m=$fs->directory('0')->metadata();return [$m->createdAt,$m->modifiedAt,$m->accessedAt];
+});
+rejects('directory read fails',EntryTypeMismatchException::class,static fn()=>$fs->file('0')->read());
+rejects('missing parent',EntryNotFoundException::class,static fn()=>$fs->file('missing/f')->write('x'));
+$empty=$fs->file('0/0');
+ok('create empty file',null,static fn()=>$empty->writeWithMode('',WriteMode::Create));
+ok('empty is not absence','',static fn()=>$empty->read());
+ok('empty metadata',0,static fn()=>$empty->metadata()->size);
+ok('empty file is not directory',false,static fn()=>$fs->directory('0/0')->exists());
+rejects('wrong-kind parent',EntryTypeMismatchException::class,static fn()=>$fs->file('0/0/f')->write('x'));
+rejects('wrong-kind recursive mkdir',EntryTypeMismatchException::class,static fn()=>$fs->directory('0/0/f')->create(true));
+rejects('create file collision',EntryAlreadyExistsException::class,static fn()=>$empty->writeWithMode('overwritten',WriteMode::Create));
+rejects('create directory collision',EntryAlreadyExistsException::class,static fn()=>$fs->file('0')->writeWithMode('overwritten',WriteMode::Create));
+rejects('replace absent',EntryNotFoundException::class,static fn()=>$fs->file('absent')->writeWithMode('x',WriteMode::Replace));
+ok('replace existing empty file',null,static fn()=>$empty->writeWithMode("a\0",WriteMode::Replace));
+ok('append',null,static fn()=>$empty->append('b'));
+ok('content and index', ['/0'=>null,'/0/0'=>"a\0b"], static fn()=>snapshot($fs));
+rejects('cannot delete nonempty directory',DirectoryNotEmptyException::class,static fn()=>$fs->directory('0')->delete());
+rejects('cannot delete file as directory',EntryTypeMismatchException::class,static fn()=>$fs->directory('0/0')->delete());
+ok('no mutation after rejected operations',['/0'=>null,'/0/0'=>"a\0b"],static fn()=>snapshot($fs));
+ok('recursive mkdir',null,static fn()=>$fs->directory('0/deep/leaf')->create(true));
+ok('copy directory path','copy',static fn()=>$fs->directory('0')->copyTo(new StoragePath('copy'))->path->value);
+ok('move directory path','moved',static fn()=>$fs->directory('0')->moveTo(new StoragePath('moved'))->path->value);
+ok('subtree transfer preserves complete tree',[
+    '/copy'=>null,'/copy/0'=>"a\0b",'/copy/deep'=>null,'/copy/deep/leaf'=>null,
+    '/moved'=>null,'/moved/0'=>"a\0b",'/moved/deep'=>null,'/moved/deep/leaf'=>null,
+],static fn()=>snapshot($fs));
+rejects('same storage portable import',InvalidOperationException::class,static fn()=>$fs->directory('same')->importFrom($fs->directory('copy')));
+$destination=new MemoryFilesystem($factory);
+rejects('aggregate limit prevents publication',SizeLimitExceededException::class,static fn()=>$destination->directory('tree')->importFrom($fs->directory('copy'),maxBytes:2));
+ok('failed import leaves no partial tree',[],static fn()=>snapshot($destination));
+ok('exact aggregate limit succeeds',null,static fn()=>$destination->directory('tree')->importFrom($fs->directory('copy'),maxBytes:3));
+ok('import includes empty dirs and data',['/tree'=>null,'/tree/0'=>"a\0b",'/tree/deep'=>null,'/tree/deep/leaf'=>null],static fn()=>snapshot($destination));
+ok('recursive deletion',null,static fn()=>$fs->directory('moved')->deleteRecursively());
+ok('copy independent of deleted source',['/copy'=>null,'/copy/0'=>"a\0b",'/copy/deep'=>null,'/copy/deep/leaf'=>null],static fn()=>snapshot($fs));
+ok('delete final tree',null,static fn()=>$fs->directory('copy')->deleteRecursively());
+ok('tree empty again',[],static fn()=>snapshot($fs));
+
+$clock=new class implements \Psr\Clock\ClockInterface {
+    public function now(): DateTimeImmutable { return new DateTimeImmutable('2026-01-01T00:00:00Z'); }
+};
+$timed=new MemoryFilesystem($factory,$clock);
+ok('clocked root timestamp','2026-01-01',static fn()=>$timed->root->metadata()->createdAt?->format('Y-m-d'));
+ok('clocked creation',null,static fn()=>$timed->file('0')->write(''));
+ok('clocked file metadata',[0,'2026-01-01','2026-01-01'],static function()use($timed){
+    $m=$timed->file('0')->metadata();return [$m->size,$m->createdAt?->format('Y-m-d'),$m->modifiedAt?->format('Y-m-d')];
+});
+printf("PASS memory public store invariants: %d checks\n",$checks);
