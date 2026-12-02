@@ -40,6 +40,15 @@ function ok(string $label,mixed $expected,callable $operation): mixed {
 function rejects(string $label,string $type,callable $operation): void {
     result($label,['exception',$type],$operation);
 }
+function makeStorage(\Psr\Http\Message\StreamFactoryInterface $factory,?\Psr\Clock\ClockInterface $clock=null): MemoryFilesystem {
+    $created=null;
+    ok('storage construction',true,static function()use($factory,$clock,&$created){
+        $created=new MemoryFilesystem($factory,$clock);
+        return true;
+    });
+    if (!$created instanceof MemoryFilesystem) throw new LogicException('Missing constructed storage.');
+    return $created;
+}
 function snapshot(MemoryFilesystem $fs): array {
     $entries=[];
     foreach ($fs->root->getIterator()->withMode(DirectoryTraversalMode::Recursive) as $entry) {
@@ -49,7 +58,7 @@ function snapshot(MemoryFilesystem $fs): array {
     return $entries;
 }
 
-$fs=new MemoryFilesystem($factory);
+$fs=makeStorage($factory);
 ok('root is an existing directory',true,static fn()=>$fs->root->exists());
 ok('absent file',false,static fn()=>$fs->file('0')->exists());
 ok('absent directory',false,static fn()=>$fs->directory('0')->exists());
@@ -86,7 +95,7 @@ ok('subtree transfer preserves complete tree',[
     '/moved'=>null,'/moved/0'=>"a\0b",'/moved/deep'=>null,'/moved/deep/leaf'=>null,
 ],static fn()=>snapshot($fs));
 rejects('same storage portable import',InvalidOperationException::class,static fn()=>$fs->directory('same')->importFrom($fs->directory('copy')));
-$destination=new MemoryFilesystem($factory);
+$destination=makeStorage($factory);
 rejects('aggregate limit prevents publication',SizeLimitExceededException::class,static fn()=>$destination->directory('tree')->importFrom($fs->directory('copy'),maxBytes:2));
 ok('failed import leaves no partial tree',[],static fn()=>snapshot($destination));
 ok('exact aggregate limit succeeds',null,static fn()=>$destination->directory('tree')->importFrom($fs->directory('copy'),maxBytes:3));
@@ -99,7 +108,7 @@ ok('tree empty again',[],static fn()=>snapshot($fs));
 $clock=new class implements \Psr\Clock\ClockInterface {
     public function now(): DateTimeImmutable { return new DateTimeImmutable('2026-01-01T00:00:00Z'); }
 };
-$timed=new MemoryFilesystem($factory,$clock);
+$timed=makeStorage($factory,$clock);
 ok('clocked root timestamp','2026-01-01',static fn()=>$timed->root->metadata()->createdAt?->format('Y-m-d'));
 ok('clocked creation',null,static fn()=>$timed->file('0')->write(''));
 ok('clocked file metadata',[0,'2026-01-01','2026-01-01'],static function()use($timed){
