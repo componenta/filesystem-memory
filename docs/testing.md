@@ -22,4 +22,6 @@ The automatic operator audit exposed exact-limit and iterator-termination gaps. 
 
 The independent `store-invariants.php` suite checks public outcomes and complete namespace snapshots after successes and rejected operations, including empty files, numeric names, wrong entry kinds, conditional writes, subtree transfers, import budgets and clocked metadata. Unexpected native errors are captured as failed operation-specific assertions with their type and message, not treated as successful contract outcomes.
 
-The audit integration fixture pins Core `787bec4ba15ba0e5f759bc3150e11cb4e2b5d272` for the deterministic UTF-8 glob behavior and updated verification tools. Production dependency ranges are unchanged.
+The audit integration fixture pins Core `a4ae9f308cb3b5f5e7ad5150f80ad058c16479ed` for the deterministic UTF-8 glob behavior and updated verification tools. Production dependency ranges are unchanged.
+
+The remaining surviving `touchDirectory` guard mutation allocates all-null directory metadata instead of omitting it when no clock or previous metadata exists. Both return equivalent public metadata under those conditions. The guard is retained for resource efficiency; no mutation is excluded from the raw score.
