@@ -1,0 +1,15 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    ['create-overwrites','src/MemoryStore.php','if ($exists && $mode === WriteMode::Create)','if (false)','tests/timestamps.php'],
+    ['replace-creates','src/MemoryStore.php','if (!$exists && $mode === WriteMode::Replace)','if (false)','tests/timestamps.php'],
+    ['append-loses-prefix','src/MemoryStore.php','$content = $this->read($path) . $content;','$content = $content;','tests/timestamps.php'],
+    ['move-keeps-source','src/MemoryStore.php','foreach (array_reverse($keys) as $key) $this->remove($key);','/* source deletion skipped */','tests/timestamps.php'],
+    ['aggregate-byte-budget','src/MemoryStore.php','$remaining -= $size;','/* aggregate size not charged */','tests/timestamps.php'],
+    ['import-late-collision', 'src/MemoryStore.php', "if (array_key_exists(self::key(\$destination), \$this->nodes)) {\n            throw new EntryAlreadyExistsException('Destination already exists.');\n        }", '/* late condition skipped */', 'tests/timestamps.php'],
+    ['replacement-stale-modification','src/MemoryStore.php', "\$previous === null ? \$now : \$previous->createdAt,\n            \$now,\n            \$previous?->accessedAt,", "\$previous === null ? \$now : \$previous->createdAt,\n            \$now ?? \$previous?->modifiedAt,\n            \$previous?->accessedAt,", 'tests/timestamps.php'],
+    ['move-discards-metadata','src/MemoryStore.php','$metadata = $move ? ($this->metadata[$key] ?? null)','$metadata = false ? ($this->metadata[$key] ?? null)','tests/timestamps.php'],
+    ['file-byte-limit','src/MemoryFile.php','strlen($content) > $maxBytes','strlen($content) > $maxBytes + 1','tests/timestamps.php'],
+];

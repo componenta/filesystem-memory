@@ -54,3 +54,5 @@ File and directory handles implement `TimestampWritableEntryInterface`. `setTime
 Conditional file creation now classifies a supported directory at the exact destination as an occupied-target collision (`EntryAlreadyExistsException`), including stream writes. Wrong-kind parents and non-Create file writes still report their ordinary type errors.
 
 `composer coverage` measures executable-line coverage with Xdebug and the pinned Core development fixture in `.ci/filesystem`. CI reports PHP 8.4 line coverage as a downloadable artifact, including per-file uncovered lines; ordinary tests and PHPStan continue on PHP 8.4/8.5. Normally terminating PHP script workers are included, but killed workers and `php -r` invocations cannot supply records through the prepend hook. This is not branch or mutation coverage.
+
+`composer mutate:targeted` runs the selected behavioral mutation manifest using the pinned Core tool. It tests a private copy, verifies the baseline and syntax, and reports survived, invalid and inconclusive mutations separately. This is a targeted regression sensitivity check, not an exhaustive automatic mutation score.
