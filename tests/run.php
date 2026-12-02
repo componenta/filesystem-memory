@@ -26,6 +26,42 @@ function same(mixed $expected,mixed $actual,string $description=''): void {
 function fails(string $type,callable $call): Throwable {
     ++$GLOBALS['checks']; try { $call(); } catch(Throwable $e) { if ($e instanceof $type) return $e; throw $e; } throw new RuntimeException('Expected '.$type);
 }
+// Check precise boundaries before the unbounded iterator consumers in the
+// portable contract and fuzz suite. An extra empty element must be an
+// assertion failure, rather than a hang while collecting an infinite mutant.
+$bounds=new MemoryFilesystem($factory);
+$boundaryFile=$bounds->file('boundary');
+foreach(['','x',"\n",'ab'] as $content){
+    $boundaryFile->write($content);
+    same($content,$boundaryFile->read(strlen($content)));
+    fails(InvalidArgumentException::class,static fn()=>$boundaryFile->read(-1));
+    fails(InvalidArgumentException::class,static fn()=>$boundaryFile->readRange(-1,1));
+    fails(InvalidArgumentException::class,static fn()=>$boundaryFile->readRange(0,-1));
+    same('', $boundaryFile->readRange(0,0));
+    $chunks=$content===''?[]:str_split($content,1);
+    $lines=$content===''?[]:[$content];
+    foreach([
+        [$boundaryFile->readChunks(1,null),$chunks],
+        [$boundaryFile->readLines(max(1,strlen($content)),null),$lines],
+    ] as [$iterator,$expected]){
+        $iterator->rewind();
+        foreach($expected as $element){
+            same(true,$iterator->valid());
+            same($element,$iterator->current());
+            $iterator->next();
+        }
+        same(false,$iterator->valid(),'No extra or non-progressing iteration');
+    }
+}
+$boundaryFile->write('');
+same('', $boundaryFile->read(0));
+$boundaryFile->write('x');
+fails(SizeLimitExceededException::class,static fn()=>$boundaryFile->read(0));
+foreach(['copyTo','moveTo'] as $operation){
+    fails(InvalidOperationException::class,static fn()=>$boundaryFile->{$operation}(new StoragePath('boundary')));
+    fails(InvalidOperationException::class,static fn()=>$bounds->root->{$operation}(new StoragePath('other')));
+}
+same('x',$boundaryFile->read());
 WritableFilesystemContract::verify(static fn()=>new MemoryFilesystem($factory),same(...),fails(...));
 $fs = new MemoryFilesystem($factory); $f = $fs->file('f');
 $f->write('original'); $input = $factory->createStream("ab\0cd"); $input->seek(2); $f->writeStream($input,3); same("\0cd",$f->read()); same(true,$input->isReadable()); same(5,$input->tell()); $input->close();

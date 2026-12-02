@@ -14,6 +14,12 @@ $right = new MemoryFilesystem($factory, $clock);
 $rootTime = $left->root->metadata();
 $clock->time = $clock->time->modify('+1 second');
 $left->directory('tree/empty')->create(true);
+// An untouched empty directory must already have its own timestamps;
+// a later child mutation must not be needed to initialize metadata.
+$emptyMetadata=$left->directory('tree/empty')->metadata();
+same($clock->time->format('U.u'),$emptyMetadata->createdAt?->format('U.u'));
+same($clock->time->format('U.u'),$emptyMetadata->modifiedAt?->format('U.u'));
+same(null,$emptyMetadata->accessedAt);
 $left->directory('tree/nested')->create();
 $tree = $left->directory('tree');
 $created = $tree->metadata()->createdAt;
