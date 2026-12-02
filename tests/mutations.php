@@ -12,4 +12,7 @@ return [
     ['replacement-stale-modification','src/MemoryStore.php', "\$previous === null ? \$now : \$previous->createdAt,\n            \$now,\n            \$previous?->accessedAt,", "\$previous === null ? \$now : \$previous->createdAt,\n            \$now ?? \$previous?->modifiedAt,\n            \$previous?->accessedAt,", 'tests/timestamps.php'],
     ['move-discards-metadata','src/MemoryStore.php','$metadata = $move ? ($this->metadata[$key] ?? null)','$metadata = false ? ($this->metadata[$key] ?? null)','tests/timestamps.php'],
     ['file-byte-limit','src/MemoryFile.php','strlen($content) > $maxBytes','strlen($content) > $maxBytes + 1','tests/timestamps.php'],
+    ['read-cleanup-loses-error','src/MemoryFile.php','throw new ReadCleanupException($cleanup, $failure);','throw $failure;','tests/stream-failures.php'],
+    ['nonseekable-offset-admission','src/MemoryFile.php','$stream->tell() !== 0','false','tests/stream-failures.php'],
+    ['readable-stream-admission','src/MemoryFile.php','if (!$stream->isReadable())','if (false)','tests/stream-failures.php'],
 ];

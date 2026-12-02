@@ -56,3 +56,5 @@ Conditional file creation now classifies a supported directory at the exact dest
 `composer coverage` measures executable-line coverage with Xdebug and the pinned Core development fixture in `.ci/filesystem`. CI reports PHP 8.4 line coverage as a downloadable artifact, including per-file uncovered lines; ordinary tests and PHPStan continue on PHP 8.4/8.5. Normally terminating PHP script workers are included, but killed workers and `php -r` invocations cannot supply records through the prepend hook. This is not branch or mutation coverage.
 
 `composer mutate:targeted` runs the selected behavioral mutation manifest using the pinned Core tool. It tests a private copy, verifies the baseline and syntax, and reports survived, invalid and inconclusive mutations separately. This is a targeted regression sensitivity check, not an exhaustive automatic mutation score.
+
+Memory validates factory-created streams before handing ownership to the caller. Failed validation closes the stream once; if that cleanup also fails, the shared `ReadCleanupException` preserves the primary failure and cleanup failure. Input streams passed to writes remain caller-owned on failure.

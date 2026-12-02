@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Filesystem\Memory;
 
 use Componenta\Filesystem\{AppendableFileInterface, ConditionalStreamWritableFileInterface, ConditionalWritableFileInterface, CopyableFileInterface, DeletableFileInterface, FileIterator, FileMetadata, FileMetadataProviderInterface, FileReadSourceInterface, MovableFileInterface, RangeReadableFileInterface, StoragePath, TimestampWritableEntryInterface, WriteMode};
-use Componenta\Filesystem\Exception\{InvalidOperationException, ReadException, SizeLimitExceededException, WriteException};
+use Componenta\Filesystem\Exception\{FilesystemExceptionInterface, InvalidOperationException, ReadCleanupException, ReadException, SizeLimitExceededException, WriteException};
 use Componenta\Stdlib\{StreamReader, StreamReadMode};
 use Componenta\Stdlib\Exception\StreamSizeLimitException;
 use Psr\Http\Message\{StreamFactoryInterface, StreamInterface};
@@ -34,19 +34,26 @@ final class MemoryFile implements ConditionalWritableFileInterface, ConditionalS
     public function readStream(): StreamInterface
     {
         $content = $this->read();
+        $stream = null;
         try {
             $stream = $this->streams->createStream($content);
-            try {
-                if (!$stream->isReadable()) throw new \RuntimeException('Stream factory returned an unreadable stream.');
-                if ($stream->isSeekable()) $stream->rewind();
-                elseif ($stream->tell() !== 0) throw new \RuntimeException('Stream must start at position zero.');
-            } catch (\Throwable $e) {
-                try { $stream->close(); } catch (\Throwable) { /* preserve original */ }
-                throw $e;
-            }
+            if (!$stream->isReadable()) throw new \RuntimeException('Stream factory returned an unreadable stream.');
+            if ($stream->isSeekable()) $stream->rewind();
+            elseif ($stream->tell() !== 0) throw new \RuntimeException('Stream must start at position zero.');
             return $stream;
-        } catch (\RuntimeException $e) {
-            throw new ReadException('Cannot create readable file stream.', previous: $e);
+        } catch (\Throwable $failure) {
+            if ($stream !== null) {
+                try {
+                    $stream->close();
+                } catch (\Throwable $cleanup) {
+                    throw new ReadCleanupException($cleanup, $failure);
+                }
+            }
+            throw match (true) {
+                $failure instanceof FilesystemExceptionInterface => $failure,
+                $failure instanceof \RuntimeException => new ReadException('Cannot create readable file stream.', previous: $failure),
+                default => $failure,
+            };
         }
     }
     public function readRange(int $offset, int $length): string

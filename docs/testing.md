@@ -15,3 +15,5 @@ The new metadata/transfer runner includes the original standalone suite (3043 ch
 The temporary-resource suite runs the existing regression runners plus the core portable lifecycle contract, exclusive directory creation and a reentrant clock collision. The pinned core fixture contains the new optional exclusive-creation interface. New-revision results are reported by CI.
 
 `tests/timestamps.php` includes the earlier runners and exercises the portable timestamp contract with and without a PSR-20 clock, root timestamps, microseconds, pre-epoch values, creation-time preservation, copy/move semantics, explicit access-time retention, invalidation of unknown modification time, and accurate size after writes. Results are reported by CI.
+
+The stream-failure runner exercises unreadable and non-seekable streams, nonzero starting offsets, factory and stream method failures, simultaneous validation and close failure, and caller ownership on write failures. The new read-cleanup regression failed against the previous implementation before correction; targeted mutations cover the cleanup and admission guards.
