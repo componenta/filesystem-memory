@@ -16,6 +16,7 @@ final class MemoryDirectory implements DirectoryMetadataProviderInterface, TreeI
     public function exists(): bool { return $this->store->exists($this->path, true); }
     public function file(string $name): MemoryFile { return $this->filesystem->file($this->path->join($name)); }
     public function directory(string $name): self { return $this->filesystem->directory($this->path->join($name)); }
+    /** @return DirectoryIterator<\Componenta\Filesystem\FilesystemEntryInterface> */
     public function getIterator(): DirectoryIterator { return $this->filesystem->iteratorFor($this->path); }
     public function metadata(): DirectoryMetadata { return $this->store->directoryMetadata($this->path); }
     public function setTimestamps(\DateTimeImmutable $modifiedAt, \DateTimeImmutable $accessedAt): void
