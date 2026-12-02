@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Componenta\Filesystem\Memory;
 
-use Componenta\Filesystem\{FileMetadata, StoragePath, WriteMode};
+use Componenta\Filesystem\{DirectoryInterface, DirectoryMetadata, DirectoryTreePlan, FileMetadata, StoragePath, WriteMode};
 use Psr\Clock\ClockInterface;
-use Componenta\Filesystem\Exception\{DirectoryNotEmptyException, EntryAlreadyExistsException, EntryNotFoundException, EntryTypeMismatchException, InvalidOperationException};
+use Componenta\Filesystem\Exception\{DirectoryNotEmptyException, EntryAlreadyExistsException, EntryNotFoundException, EntryTypeMismatchException, InvalidOperationException, SizeLimitExceededException};
 
 /** @internal Indexed tree, string data for files, null for directories. */
 final class MemoryStore
@@ -15,10 +15,23 @@ final class MemoryStore
     private array $nodes = ['/'=>null];
     /** @var array<string, array<string, true>> */
     private array $children = ['/'=>[]];
-    /** @var array<string, FileMetadata> Only present when a clock is configured. */
+    /** @var array<string, FileMetadata|DirectoryMetadata> Only present when a clock is configured. */
     private array $metadata = [];
 
-    public function __construct(private readonly ?ClockInterface $clock = null) {}
+    public function __construct(private readonly ?ClockInterface $clock = null)
+    {
+        if ($clock !== null) {
+            $now = $clock->now();
+            $this->metadata['/'] = new DirectoryMetadata($now, $now);
+        }
+    }
+
+    private function touchDirectory(string $key, ?\DateTimeImmutable $now): void
+    {
+        if ($now !== null) {
+            $this->metadata[$key] = new DirectoryMetadata($this->metadata[$key]->createdAt ?? $now, $now);
+        }
+    }
 
     private static function key(StoragePath $path): string { return '/' . $path->value; }
     private static function path(string $key): StoragePath { return new StoragePath(substr($key, 1)); }
@@ -44,7 +57,7 @@ final class MemoryStore
         return $this->requireNode($parent, true);
     }
 
-    private function add(string $key, ?string $content, string $parent, ?FileMetadata $metadata = null): void
+    private function add(string $key, ?string $content, string $parent, FileMetadata|DirectoryMetadata|null $metadata = null): void
     {
         $this->nodes[$key] = $content;
         $this->children[$parent][$key] = true;
@@ -63,7 +76,15 @@ final class MemoryStore
     public function metadata(StoragePath $path): FileMetadata
     {
         $key = $this->requireNode($path, false);
-        return $this->metadata[$key] ?? new FileMetadata(strlen($this->nodes[$key] ?? throw new \LogicException('Expected file content.')));
+        $metadata = $this->metadata[$key] ?? null;
+        return $metadata instanceof FileMetadata ? $metadata : new FileMetadata(strlen($this->nodes[$key] ?? throw new \LogicException('Expected file content.')));
+    }
+
+    public function directoryMetadata(StoragePath $path): DirectoryMetadata
+    {
+        $key = $this->requireNode($path, true);
+        $metadata = $this->metadata[$key] ?? null;
+        return $metadata instanceof DirectoryMetadata ? $metadata : new DirectoryMetadata();
     }
 
     public function write(StoragePath $path, string $content, WriteMode $mode): void
@@ -84,7 +105,10 @@ final class MemoryStore
         if ($exists) {
             $this->nodes[$key] = $content;
             if ($metadata !== null) $this->metadata[$key] = $metadata;
-        } else $this->add($key, $content, $parent, $metadata);
+        } else {
+            $this->add($key, $content, $parent, $metadata);
+            $this->touchDirectory($parent, $now);
+        }
     }
 
     public function append(StoragePath $path, string $content): void
@@ -97,6 +121,7 @@ final class MemoryStore
 
     public function createDirectory(StoragePath $path, bool $recursive): void
     {
+        $now = $this->clock?->now();
         $missing = [];
         $current = $path;
         while (!$this->exists($current, true)) {
@@ -110,7 +135,9 @@ final class MemoryStore
             }
         }
         foreach (array_reverse($missing) as $child) {
-            $this->add(self::key($child), null, $this->requireParent($child));
+            $parent = $this->requireParent($child);
+            $this->add(self::key($child), null, $parent, $now === null ? null : new DirectoryMetadata($now, $now));
+            $this->touchDirectory($parent, $now);
         }
     }
 
@@ -135,6 +162,7 @@ final class MemoryStore
     public function delete(StoragePath $path, bool $directory, bool $recursive = false): void
     {
         if ($path->isRoot) throw new InvalidOperationException('Cannot remove storage root.');
+        $now = $this->clock?->now();
         $key = self::key($path);
         if (!array_key_exists($key, $this->nodes)) return;
         $this->requireNode($path, $directory);
@@ -143,6 +171,7 @@ final class MemoryStore
         }
         $keys = $this->subtree($key);
         foreach (array_reverse($keys) as $node) $this->remove($node);
+        $this->touchDirectory(self::key($path->parent ?? throw new \LogicException('Unexpected root.')), $now);
     }
 
     /** @return list<string> Parent-before-child order, iterative. */
@@ -157,12 +186,12 @@ final class MemoryStore
 
     public function transfer(StoragePath $source, StoragePath $destination, bool $directory, bool $move): void
     {
-        $now = $move ? null : $this->clock?->now();
+        $now = $this->clock?->now();
         $sourceKey = $this->requireNode($source, $directory);
         if ($source->isRoot || $source->equals($destination) || $source->isAncestorOf($destination)) {
             throw new InvalidOperationException('Invalid transfer destination.');
         }
-        $this->requireParent($destination);
+        $destinationParent = $this->requireParent($destination);
         $destinationKey = self::key($destination);
         if (array_key_exists($destinationKey, $this->nodes)) throw new EntryAlreadyExistsException('Destination already exists.');
         $keys = $this->subtree($sourceKey);
@@ -174,10 +203,51 @@ final class MemoryStore
             $parent = $targetPath->parent ?? throw new \LogicException('Unexpected root.');
             $content = $this->nodes[$key];
             $metadata = $move ? ($this->metadata[$key] ?? null)
-                : ($now !== null && $content !== null ? new FileMetadata(strlen($content), $now, $now) : null);
+                : self::newMetadata($content, $now);
             $plan[] = [$target, $content, self::key($parent), $metadata];
         }
         foreach ($plan as [$target, $content, $parent, $metadata]) $this->add($target, $content, $parent, $metadata);
-        if ($move) foreach (array_reverse($keys) as $key) $this->remove($key);
+        $this->touchDirectory($destinationParent, $now);
+        if ($move) {
+            foreach (array_reverse($keys) as $key) $this->remove($key);
+            $this->touchDirectory(self::key($source->parent ?? throw new \LogicException('Unexpected root.')), $now);
+        }
+    }
+
+    private static function newMetadata(?string $content, ?\DateTimeImmutable $now): FileMetadata|DirectoryMetadata|null
+    {
+        if ($now === null) return null;
+        return $content === null ? new DirectoryMetadata($now, $now) : new FileMetadata(strlen($content), $now, $now);
+    }
+
+    public function importTree(DirectoryInterface $source, StoragePath $destination, ?int $maxEntries, ?int $maxBytes): void
+    {
+        DirectoryTreePlan::validateLimits($maxEntries, $maxBytes);
+        $this->requireParent($destination);
+        if (array_key_exists(self::key($destination), $this->nodes)) throw new EntryAlreadyExistsException('Destination already exists.');
+        $plan = DirectoryTreePlan::build($source, $destination, $maxEntries);
+        $remaining = $maxBytes;
+        $data = [];
+        foreach ($plan as [$target, $entry]) {
+            $content = $entry === true ? null : $entry->read($remaining);
+            if ($content !== null && $remaining !== null) {
+                $size = strlen($content);
+                if ($size > $remaining) throw new SizeLimitExceededException('Directory import byte budget exceeded.');
+                $remaining -= $size;
+            }
+            $parent = $target->parent ?? throw new \LogicException('Unexpected root.');
+            $data[] = [self::key($target), $content, self::key($parent)];
+        }
+        // Source reads and clock sampling may run arbitrary code. Recheck destination
+        // only after those calls, then publish without invoking user code.
+        $now = $this->clock?->now();
+        $parent = $this->requireParent($destination);
+        if (array_key_exists(self::key($destination), $this->nodes)) {
+            throw new EntryAlreadyExistsException('Destination already exists.');
+        }
+        foreach ($data as [$key, $content, $parentKey]) {
+            $this->add($key, $content, $parentKey, self::newMetadata($content, $now));
+        }
+        $this->touchDirectory($parent, $now);
     }
 }

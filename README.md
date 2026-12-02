@@ -36,3 +36,9 @@ $metadata = $file->metadata();
 ```
 
 An optional PSR-20 clock enables logical creation and modification timestamps. Without it, timestamp values are null. Creation time is retained by replacement/append; successful writes use the sampled clock for modification time. Copies receive new timestamps, same-storage moves preserve them, and deletions discard them. Access time is not tracked. Clock sampling happens before mutable store state is observed; clock failures do not apply the requested mutation. Observations are immutable and normalized to UTC. The clock contract allows a fixed test clock or Componenta Clock without requiring DI or configuration packages.
+
+## Directory import and metadata
+
+`MemoryDirectory` implements `TreeImportableDirectoryInterface` and `DirectoryMetadataProviderInterface`. Portable directory imports prepare all data in memory, then validate the destination again and publish without running source or clock callbacks during the commit. The entry and total content-byte budgets are optional; they do not limit all memory overhead. Portable transfers between handles of the same memory store are refused; use native same-store operations instead.
+
+With a PSR-20 clock, root creation is sampled during storage construction. Directories receive creation and modification times, and their modification time changes when direct child names are added or removed. File-content replacement does not update the parent's logical timestamp. Native moves preserve moved directory metadata while updating affected parents; copies and imports receive new timestamps. All clock-enabled mutations may sample the clock before checking state, including some no-ops. Access times remain unavailable; without a clock all directory timestamps are null.
