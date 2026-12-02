@@ -39,7 +39,9 @@ final class MemoryFile implements ConditionalWritableFileInterface, ConditionalS
             $stream = $this->streams->createStream($content);
             if (!$stream->isReadable()) throw new \RuntimeException('Stream factory returned an unreadable stream.');
             if ($stream->isSeekable()) $stream->rewind();
-            elseif ($stream->tell() !== 0) throw new \RuntimeException('Stream must start at position zero.');
+            // A factory wrapper may fail to reposition without throwing.
+            // Verify the starting position for both seekable and non-seekable streams.
+            if ($stream->tell() !== 0) throw new \RuntimeException('Stream must start at position zero.');
             return $stream;
         } catch (\Throwable $failure) {
             if ($stream !== null) {

@@ -60,3 +60,5 @@ Conditional file creation now classifies a supported directory at the exact dest
 Memory validates factory-created streams before handing ownership to the caller. Failed validation closes the stream once; if that cleanup also fails, the shared `ReadCleanupException` preserves the primary failure and cleanup failure. Input streams passed to writes remain caller-owned on failure.
 
 `composer mutate:automatic` followed by `composer mutate:report` runs the shared Core automatic operator audit over all supported operator occurrences in this adapter's `src/`. Tests are not excluded based on coverage. The conservative kill ratio is restricted to the declared operator families and retains inconclusive outcomes; it is not a general MSI. The pinned development fixture includes the mutation tools. The ordinary CI gate still uses the targeted mutation manifest; the automatic audit is exercised on its dedicated audit branch.
+
+For a seekable factory-created read stream, Memory rewinds and then verifies `tell() === 0`; for a non-seekable stream, it checks the initial position directly. Both paths reject an unconfirmed start position before transferring ownership.

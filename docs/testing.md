@@ -25,3 +25,5 @@ The independent `store-invariants.php` suite checks public outcomes and complete
 The audit integration fixture pins Core `b88913d9b4a4bd6ca1b57dfbd9bc70123f6ea737` for the deterministic UTF-8 glob behavior and updated verification tools. Production dependency ranges are unchanged.
 
 The remaining surviving `touchDirectory` guard mutation allocates all-null directory metadata instead of omitting it when no clock or previous metadata exists. Both return equivalent public metadata under those conditions. The guard is retained for resource efficiency; no mutation is excluded from the raw score.
+
+Additional fault injection verifies a seekable wrapper that silently ignores rewind, a seekable wrapper whose position query fails, and simultaneous position verification and close failure. The post-rewind check is enforced by a dedicated targeted mutation; it does not modify the stored file.

@@ -27,7 +27,7 @@ final class FaultStream implements StreamInterface
     public function detach() { return $this->delegate->detach(); }
     public function getSize(): ?int { return $this->delegate->getSize(); }
     public function tell(): int {
-        if($this->mode==='tell-fail')throw $this->fault;
+        if(in_array($this->mode,['tell-fail','seekable-tell-fail'],true))throw $this->fault;
         return $this->delegate->tell();
     }
     public function eof(): bool {
@@ -40,6 +40,7 @@ final class FaultStream implements StreamInterface
     public function seek(int $offset,int $whence=SEEK_SET): void { $this->delegate->seek($offset,$whence); }
     public function rewind(): void {
         if($this->mode==='rewind-fail')throw $this->fault;
+        if($this->mode==='rewind-noop')return;
         $this->delegate->rewind();
     }
     public function isWritable(): bool { return $this->delegate->isWritable(); }
@@ -66,7 +67,7 @@ final class FaultFactory implements StreamFactoryInterface
     public function createStream(string $content=''): StreamInterface {
         if($this->mode==='factory-fail')throw $this->failure;
         $stream=$this->delegate->createStream($content);
-        if(in_array($this->mode,['offset','nonseekable-offset'],true))$stream->seek(2);
+        if(in_array($this->mode,['offset','nonseekable-offset','rewind-noop'],true))$stream->seek(2);
         return $this->last=new FaultStream($stream,$this->mode,$this->failure,$this->closeFailure);
     }
     public function createStreamFromFile(string $filename,string $mode='r'): StreamInterface { return $this->delegate->createStreamFromFile($filename,$mode); }
@@ -84,7 +85,7 @@ foreach(['offset','nonseekable'] as $mode){
     same(0,$faultFactory->last->closeCalls);
     $stream->close();same(1,$faultFactory->last->closeCalls);
 }
-foreach(['unreadable','nonseekable-offset','rewind-fail','tell-fail','readable-fail'] as $mode){
+foreach(['unreadable','nonseekable-offset','rewind-fail','rewind-noop','tell-fail','seekable-tell-fail','readable-fail'] as $mode){
     $faultFactory->mode=$mode;
     $faultFactory->failure=new RuntimeException('probe '.$mode);
     $error=fails(ReadException::class,static fn()=>$file->readStream());
@@ -103,6 +104,16 @@ $faultFactory->failure=new RuntimeException('rewind failure');
 $faultFactory->closeFailure=new RuntimeException('close failure');
 $error=fails(ReadCleanupException::class,static fn()=>$file->readStream());
 same($faultFactory->failure,$error->readFailure);
+same($faultFactory->closeFailure,$error->getPrevious());
+same(1,$faultFactory->last->closeCalls);
+same("payload\0",$file->read());
+
+// A failed post-rewind position check also participates in the shared
+// dual-failure cleanup contract, preserving the original cause.
+$faultFactory->mode='rewind-noop';
+$faultFactory->closeFailure=new RuntimeException('post-rewind close failure');
+$error=fails(ReadCleanupException::class,static fn()=>$file->readStream());
+same('Stream must start at position zero.',$error->readFailure->getMessage());
 same($faultFactory->closeFailure,$error->getPrevious());
 same(1,$faultFactory->last->closeCalls);
 same("payload\0",$file->read());

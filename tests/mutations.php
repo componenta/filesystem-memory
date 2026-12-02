@@ -15,4 +15,5 @@ return [
     ['read-cleanup-loses-error','src/MemoryFile.php','throw new ReadCleanupException($cleanup, $failure);','throw $failure;','tests/stream-failures.php'],
     ['nonseekable-offset-admission','src/MemoryFile.php','$stream->tell() !== 0','false','tests/stream-failures.php'],
     ['readable-stream-admission','src/MemoryFile.php','if (!$stream->isReadable())','if (false)','tests/stream-failures.php'],
+    ['seekable-position-verification','src/MemoryFile.php','if ($stream->tell() !== 0)','if (!$stream->isSeekable() && $stream->tell() !== 0)','tests/stream-failures.php'],
 ];
