@@ -233,6 +233,9 @@ final class MemoryStore
         if ($directory && $this->children[$key] !== [] && !$recursive) {
             throw new DirectoryNotEmptyException('Directory is not empty.');
         }
+        // Resolving a parent revalidates its StoragePath. Complete that
+        // potentially failing operation before deleting any indexed nodes.
+        $parentKey = self::key($path->parent ?? throw new \LogicException('Unexpected root.'));
         $keys = $this->subtree($key);
         $available = $this->remainingBytes;
         for ($i = count($keys) - 1; $i >= 0; --$i) {
@@ -241,7 +244,7 @@ final class MemoryStore
             $this->remove($node);
         }
         $this->remainingBytes = $available;
-        $this->touchDirectory(self::key($path->parent ?? throw new \LogicException('Unexpected root.')), $now);
+        $this->touchDirectory($parentKey, $now);
     }
 
     /** @return list<string> Parent-before-child order, iterative. */
@@ -297,6 +300,9 @@ final class MemoryStore
             $parents[] = $previousParentKey;
             $metadataPlan[] = $metadata;
         }
+        // Resolve the source parent before publishing the destination.
+        // No path admission must remain after the first committed change.
+        $sourceParent = $move ? self::key($source->parent ?? throw new \LogicException('Unexpected root.')) : null;
         foreach ($targets as $i => $target) {
             $this->add($target, $contents[$i], $parents[$i], $metadataPlan[$i]);
         }
@@ -304,7 +310,7 @@ final class MemoryStore
         $this->touchDirectory($destinationParent, $now);
         if ($move) {
             for ($i = count($keys) - 1; $i >= 0; --$i) $this->remove($keys[$i]);
-            $this->touchDirectory(self::key($source->parent ?? throw new \LogicException('Unexpected root.')), $now);
+            $this->touchDirectory($sourceParent ?? throw new \LogicException('Missing source parent.'), $now);
         }
     }
 

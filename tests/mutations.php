@@ -8,6 +8,7 @@ return [
     ['append-loses-prefix','src/MemoryStore.php','$content = $prefix . $content;','$content = $content;','tests/timestamps.php'],
     ['quota-replacement-charge','src/MemoryStore.php','$available -= $size;','/* bytes not charged */','tests/store-invariants.php'],
     ['quota-copy-charge','src/MemoryStore.php','$capacity -= $size;','/* copy bytes not charged */','tests/store-invariants.php'],
+    ['delete-parent-admission-before-commit','src/MemoryStore.php',"\$parentKey = self::key(\$path->parent ?? throw new \\LogicException('Unexpected root.'));","\$parentKey = '/';",'tests/store-invariants.php'],
     ['quota-delete-release','src/MemoryStore.php',"\$available += strlen(\$this->nodes[\$node] ?? '');","\$available += 0;",'tests/store-invariants.php'],
     ['quota-import-late-check','src/MemoryStore.php','$charge > $this->remainingBytes','false','tests/store-invariants.php'],
     ['quota-import-charge','src/MemoryStore.php','$this->remainingBytes -= $charge;','/* import bytes not charged */','tests/store-invariants.php'],
