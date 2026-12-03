@@ -30,7 +30,13 @@ function result(string $label,mixed $expected,callable $operation): mixed {
     }
     $comparable=$actual[0]==='exception'?array_slice($actual,0,2):$actual;
     if ($expected!==$comparable) {
-        throw new RuntimeException($label.': '.var_export(['expected'=>$expected,'actual'=>$actual],true));
+        // A mutant may return a bound handle instead of throwing. Avoid
+        // exporting its complete object graph in the failure diagnostic.
+        $diagnostic=$actual;
+        if ($actual[0]==='success'&&is_object($actual[1])) {
+            $diagnostic=['success','object('.$actual[1]::class.')'];
+        }
+        throw new RuntimeException($label.': '.var_export(['expected'=>$expected,'actual'=>$diagnostic],true));
     }
     return $value;
 }
@@ -132,7 +138,7 @@ rejects('quota creation refusal',SizeLimitExceededException::class,static fn()=>
 ok('quota rejection leaves data',['/a'=>'abc','/b'=>'xy'],static fn()=>snapshot($q));
 ok('quota replacement releases bytes',null,static fn()=>$q->file('a')->write('a'));
 ok('quota native copy','c',static fn()=>$q->file('a')->copyTo(new StoragePath('c'))->path->value);
-rejects('quota copy charges logical bytes',SizeLimitExceededException::class,static fn()=>$q->file('b')->copyTo(new StoragePath('overflow')));
+rejects('quota copy charges logical bytes',SizeLimitExceededException::class,static fn()=>$q->file('b')->copyTo(new StoragePath('overflow'))->path->value);
 ok('quota move is free','moved',static fn()=>$q->file('c')->moveTo(new StoragePath('moved'))->path->value);
 ok('quota append exact',null,static fn()=>$q->file('b')->append('z'));
 rejects('quota full after append',SizeLimitExceededException::class,static fn()=>$q->file('b')->append('!'));
@@ -144,7 +150,7 @@ $treeQuota=new MemoryFilesystem($factory,maxStoredBytes:8);
 ok('quota tree create',null,static fn()=>$treeQuota->directory('tree/sub')->create(true));
 ok('quota tree content a',null,static fn()=>$treeQuota->file('tree/a')->write('1234'));
 ok('quota tree content b',null,static fn()=>$treeQuota->file('tree/sub/b')->write('567'));
-rejects('quota rejects complete tree copy',SizeLimitExceededException::class,static fn()=>$treeQuota->directory('tree')->copyTo(new StoragePath('copy')));
+rejects('quota rejects complete tree copy',SizeLimitExceededException::class,static fn()=>$treeQuota->directory('tree')->copyTo(new StoragePath('copy'))->path->value);
 ok('quota no partial tree copy',false,static fn()=>$treeQuota->directory('copy')->exists());
 ok('quota tree move','moved',static fn()=>$treeQuota->directory('tree')->moveTo(new StoragePath('moved'))->path->value);
 ok('quota recursive deletion',null,static fn()=>$treeQuota->directory('moved')->deleteRecursively());
