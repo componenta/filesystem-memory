@@ -11,7 +11,7 @@ return [
     ['quota-delete-release','src/MemoryStore.php',"\$available += strlen(\$this->nodes[\$node] ?? '');","\$available += 0;",'tests/store-invariants.php'],
     ['quota-import-late-check','src/MemoryStore.php','$charge > $this->remainingBytes','false','tests/store-invariants.php'],
     ['quota-import-charge','src/MemoryStore.php','$this->remainingBytes -= $charge;','/* import bytes not charged */','tests/store-invariants.php'],
-    ['move-keeps-source','src/MemoryStore.php','foreach (array_reverse($keys) as $key) $this->remove($key);','/* source deletion skipped */','tests/timestamps.php'],
+    ['move-keeps-source','src/MemoryStore.php','for ($i = count($keys) - 1; $i >= 0; --$i) $this->remove($keys[$i]);','/* source deletion skipped */','tests/timestamps.php'],
     ['aggregate-byte-budget','src/MemoryStore.php','$remaining -= $size;','/* aggregate size not charged */','tests/timestamps.php'],
     ['import-late-collision', 'src/MemoryStore.php', "if (array_key_exists(self::key(\$destination), \$this->nodes)) {\n            throw new EntryAlreadyExistsException('Destination already exists.');\n        }", '/* late condition skipped */', 'tests/timestamps.php'],
     ['replacement-stale-modification','src/MemoryStore.php', "\$previous === null ? \$now : \$previous->createdAt,\n            \$now,\n            \$previous?->accessedAt,", "\$previous === null ? \$now : \$previous->createdAt,\n            \$now ?? \$previous?->modifiedAt,\n            \$previous?->accessedAt,", 'tests/timestamps.php'],

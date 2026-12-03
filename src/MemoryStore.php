@@ -192,7 +192,8 @@ final class MemoryStore
                 break;
             }
         }
-        foreach (array_reverse($missing) as $child) {
+        for ($i = count($missing) - 1; $i >= 0; --$i) {
+            $child = $missing[$i];
             $parent = $this->requireParent($child);
             $this->add(self::key($child), null, $parent, $now === null ? null : new DirectoryMetadata($now, $now));
             $this->touchDirectory($parent, $now);
@@ -213,8 +214,13 @@ final class MemoryStore
 
     private function remove(string $key): void
     {
-        $parent = self::path($key)->parent ?? throw new InvalidOperationException('Cannot remove storage root.');
-        unset($this->children[self::key($parent)][$key], $this->children[$key], $this->nodes[$key], $this->metadata[$key]);
+        // All stored keys were produced from validated, rooted StoragePaths.
+        // Derive the parent index directly without constructing two new paths.
+        if ($key === '/') throw new InvalidOperationException('Cannot remove storage root.');
+        $separator = strrpos($key, '/');
+        if ($separator === false) throw new \LogicException('Unrooted internal storage key.');
+        $parentKey = $separator === 0 ? '/' : substr($key, 0, $separator);
+        unset($this->children[$parentKey][$key], $this->children[$key], $this->nodes[$key], $this->metadata[$key]);
     }
 
     public function delete(StoragePath $path, bool $directory, bool $recursive = false): void
@@ -229,7 +235,8 @@ final class MemoryStore
         }
         $keys = $this->subtree($key);
         $available = $this->remainingBytes;
-        foreach (array_reverse($keys) as $node) {
+        for ($i = count($keys) - 1; $i >= 0; --$i) {
+            $node = $keys[$i];
             if ($available !== null) $available += strlen($this->nodes[$node] ?? '');
             $this->remove($node);
         }
@@ -279,7 +286,7 @@ final class MemoryStore
         $this->remainingBytes = $capacity;
         $this->touchDirectory($destinationParent, $now);
         if ($move) {
-            foreach (array_reverse($keys) as $key) $this->remove($key);
+            for ($i = count($keys) - 1; $i >= 0; --$i) $this->remove($keys[$i]);
             $this->touchDirectory(self::key($source->parent ?? throw new \LogicException('Unexpected root.')), $now);
         }
     }

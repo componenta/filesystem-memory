@@ -200,4 +200,50 @@ ok('zero remaining empty tree import',null,static fn()=>$exactImport->directory(
 ok('zero quota empty tree import',null,static fn()=>$zero->directory('empty-tree')->importFrom($source->directory('empty')));
 rejects('zero quota nonempty tree import',SizeLimitExceededException::class,static fn()=>$zero->directory('overflow')->importFrom($source->directory('tree')));
 ok('exact import preserves content',['/empty'=>null,'/empty/a'=>'','/existing'=>'x','/import'=>null,'/import/a'=>'1234'],static fn()=>snapshot($exactImport));
+// Compare the previous and current store on mixed trees under a byte quota.
+// Public namespace reads below are independent of the child-index storage.
+require __DIR__.'/Fixtures/PreviousMemoryStore.php';
+$types=[\Componenta\Filesystem\Memory\PreviousMemoryStore::class,\Componenta\Filesystem\Memory\MemoryStore::class];
+$stores=array_map(static fn(string $class)=>new $class($clock,64),$types);
+function storeSnapshot(object $store):array{
+    $queue=[new StoragePath()];$snapshot=[];
+    for($i=0;$i<count($queue);++$i){
+        foreach($store->children($queue[$i]) as [$path,$directory]){
+            if(isset($snapshot[$path->value]))throw new RuntimeException('Duplicate child index.');
+            $snapshot[$path->value]=[$directory,$directory?null:$store->read($path),
+                $directory?$store->directoryMetadata($path)->modifiedAt?->format('U.u'):$store->metadata($path)->size];
+            if($directory)$queue[]=$path;
+        }
+    }
+    return $snapshot;
+}
+$sequence=[
+    static fn($s)=>$s->createDirectory(new StoragePath('0/é/深'),true),
+    static fn($s)=>$s->createDirectory(new StoragePath('1'),false),
+    static fn($s)=>$s->write(new StoragePath('0/é/深/0'),"a\0b",WriteMode::Create),
+    static fn($s)=>$s->write(new StoragePath('0/é/1'),'',WriteMode::Create),
+    static fn($s)=>$s->write(new StoragePath('1/0'),'keep',WriteMode::Create),
+    static fn($s)=>$s->transfer(new StoragePath('0'),new StoragePath('copy'),true,false),
+    static fn($s)=>$s->transfer(new StoragePath('0/é'),new StoragePath('1/移動'),true,true),
+    static fn($s)=>$s->delete(new StoragePath('0'),true,true),
+    static fn($s)=>$s->delete(new StoragePath('1/移動/深/0'),false),
+    static fn($s)=>$s->delete(new StoragePath('1/移動'),true,true),
+    static fn($s)=>$s->delete(new StoragePath('copy'),true,true),
+    static fn($s)=>$s->write(new StoragePath('1/full'),str_repeat('x',60),WriteMode::Create),
+    static fn($s)=>$s->append(new StoragePath('1/full'),'!'),
+    static fn($s)=>$s->delete(new StoragePath('1'),true,true),
+    static fn($s)=>$s->write(new StoragePath('0'),str_repeat('x',64),WriteMode::Create),
+    static fn($s)=>$s->delete(new StoragePath('0'),false),
+];
+foreach($sequence as $step=>$operation){
+    $observed=[];
+    foreach($stores as $store){
+        try{$operation($store);$outcome=['ok'];}
+        catch(Throwable $e){$outcome=[$e::class,$e->getMessage()];}
+        $observed[]=[$outcome,storeSnapshot($store)];
+    }
+    ok('store differential step '.$step,$observed[0],static fn()=>$observed[1]);
+}
+ok('store root remains empty',[],static fn()=>storeSnapshot($stores[1]));
+
 printf("PASS memory public store invariants: %d checks\n",$checks);
