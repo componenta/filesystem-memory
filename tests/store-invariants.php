@@ -298,4 +298,35 @@ foreach($parentSequence as $step=>$operation){
 }
 ok('all groups removed',[],static fn()=>storeSnapshot($groupStores[1]));
 
+// Paths may be constructed while PCRE is healthy and used after runtime
+// configuration changes. A failed parent derivation must not delete content
+// or release logical quota before it is reported to the caller.
+$atomic=new MemoryFilesystem($factory,maxStoredBytes:4);
+$atomic->directory('tree/sub')->create(true);
+$atomic->file('tree/sub/f')->write('abc');
+$atomic->file('single')->write('x');
+$single=$atomic->file('single');
+$tree=$atomic->directory('tree');
+$emptyDir=$atomic->directory('empty');$emptyDir->create();
+$before=snapshot($atomic);
+$oldLimit=ini_get('pcre.backtrack_limit');
+if($oldLimit!==false&&ini_set('pcre.backtrack_limit','0')!==false){
+    $errors=[];
+    try{
+        if(preg_match('//u','')!==1){
+            foreach([static fn()=>$single->delete(),static fn()=>$tree->deleteRecursively(),static fn()=>$emptyDir->delete()] as $operation){
+                try{$operation();$errors[]='success';}
+                catch(Throwable $e){$errors[]=$e::class;}
+            }
+        }
+    }finally{ini_set('pcre.backtrack_limit',$oldLimit);}
+    if($errors!==[]){
+        ok('parent validation rejects before deletion',array_fill(0,3,\Componenta\Filesystem\Exception\InvalidPathException::class),static fn()=>$errors);
+        ok('failed parent derivation preserves all data',$before,static fn()=>snapshot($atomic));
+        rejects('failed parent derivation preserves quota',SizeLimitExceededException::class,static fn()=>$atomic->file('extra')->write('x'));
+    }else{
+        echo "NOTE: PCRE admission did not fail under the reduced limit on this runtime.\n";
+    }
+}
+
 printf("PASS memory public store invariants: %d checks\n",$checks);
