@@ -35,7 +35,7 @@ $file->write('data');
 $metadata = $file->metadata();
 ```
 
-An optional PSR-20 clock enables logical creation and modification timestamps. Without it, timestamp values are null. Creation time is retained by replacement/append; successful writes use the sampled clock for modification time. Copies receive new timestamps, same-storage moves preserve them, and deletions discard them. Access time is not tracked. Clock sampling happens before mutable store state is observed; clock failures do not apply the requested mutation. Observations are immutable and normalized to UTC. The clock contract allows a fixed test clock or Componenta Clock without requiring DI or configuration packages.
+An optional PSR-20 clock enables logical creation and modification timestamps. Without it, timestamp values are null. Creation time is retained by replacement/append; successful writes use the sampled clock for modification time. Copies receive new timestamps, same-storage moves preserve them, and deletions discard them. Access time is not tracked. Clock sampling happens before mutable store state is observed; clock failures do not apply the requested mutation. Each sample is validated and copied into a base DateTimeImmutable, so even malformed date subclasses are rejected before committing changes. Invalid samples are rejected even if the operation would otherwise be a no-op. Observations are immutable and normalized to UTC. The clock contract allows a fixed test clock or Componenta Clock without requiring DI or configuration packages.
 
 ## Directory import and metadata
 

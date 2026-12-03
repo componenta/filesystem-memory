@@ -342,6 +342,8 @@ $invalidClock=new class implements \Psr\Clock\ClockInterface {
             :new DateTimeImmutable('2026-12-04T00:00:00Z');
     }
 };
+$clockImportSource=new MemoryFilesystem($factory);
+$clockImportSource->directory('empty')->create();
 $clockOperations=[
     'file deletion'=>static fn($s)=>$s->file('file')->delete(),
     'empty directory deletion'=>static fn($s)=>$s->directory('empty')->delete(),
@@ -354,7 +356,7 @@ $clockOperations=[
     'exclusive mkdir'=>static fn($s)=>$s->directory('new')->createExclusive(),
     'recursive mkdir'=>static fn($s)=>$s->directory('new/sub')->create(true),
     'copy empty directory'=>static fn($s)=>$s->directory('empty')->copyTo(new StoragePath('copied')),
-    'import empty directory'=>static fn($s)=>$s->directory('imported')->importFrom($groups->directory('source/0'),maxBytes:0),
+    'import empty directory'=>static fn($s)=>$s->directory('imported')->importFrom($clockImportSource->directory('empty'),maxBytes:0),
 ];
 foreach($clockOperations as $name=>$operation){
     $invalidClock->invalid=false;
@@ -363,10 +365,6 @@ foreach($clockOperations as $name=>$operation){
     $s->directory('empty')->create();
     $s->directory('tree/sub')->create(true);
     $s->file('tree/sub/f')->write('abc');
-    // Keep an independent empty source so import reaches clock sampling.
-    $source=new MemoryFilesystem($factory);
-    $source->directory('empty')->create();
-    if($name==='import empty directory')$operation=static fn($s)=>$s->directory('imported')->importFrom($source->directory('empty'),maxBytes:0);
     $before=snapshot($s);
     $rootMetadata=$s->root->metadata();
     $calls=$invalidClock->calls;

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    ['clock-admission-before-commit','src/MemoryStore.php','return $now === null ? null : \DateTimeImmutable::createFromInterface($now);','return $now;','tests/store-invariants.php'],
     ['create-overwrites','src/MemoryStore.php','if ($exists && $mode === WriteMode::Create)','if (false)','tests/timestamps.php'],
     ['replace-creates','src/MemoryStore.php','if (!$exists && $mode === WriteMode::Replace)','if (false)','tests/timestamps.php'],
     ['append-loses-prefix','src/MemoryStore.php','$content = $prefix . $content;','$content = $content;','tests/timestamps.php'],

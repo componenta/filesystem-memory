@@ -28,9 +28,16 @@ final class MemoryStore
         }
         $this->remainingBytes = $maxStoredBytes;
         if ($clock !== null) {
-            $now = $clock->now();
+            $now = $this->sampleTime();
             $this->metadata['/'] = new DirectoryMetadata($now, $now);
         }
+    }
+
+    /** Validate and detach the injected value before observing mutable state. */
+    private function sampleTime(): ?\DateTimeImmutable
+    {
+        $now = $this->clock?->now();
+        return $now === null ? null : \DateTimeImmutable::createFromInterface($now);
     }
 
     private function touchDirectory(string $key, ?\DateTimeImmutable $now): void
@@ -116,7 +123,7 @@ final class MemoryStore
     public function write(StoragePath $path, string $content, WriteMode $mode): void
     {
         // Sample an injected clock before observing mutable store state.
-        $this->writeAt($path, $content, $mode, $this->clock?->now());
+        $this->writeAt($path, $content, $mode, $this->sampleTime());
     }
 
     private function writeAt(StoragePath $path, string $content, WriteMode $mode, ?\DateTimeImmutable $now): void
@@ -155,7 +162,7 @@ final class MemoryStore
 
     public function append(StoragePath $path, string $content): void
     {
-        $now = $this->clock?->now();
+        $now = $this->sampleTime();
         $key = self::key($path);
         if (array_key_exists($key, $this->nodes)) {
             $prefix = $this->read($path);
@@ -169,7 +176,7 @@ final class MemoryStore
 
     public function createDirectoryExclusive(StoragePath $path): void
     {
-        $now = $this->clock?->now();
+        $now = $this->sampleTime();
         $parent = $this->requireParent($path);
         $key = self::key($path);
         if (array_key_exists($key, $this->nodes)) throw new EntryAlreadyExistsException('Destination already exists.');
@@ -179,7 +186,7 @@ final class MemoryStore
 
     public function createDirectory(StoragePath $path, bool $recursive): void
     {
-        $now = $this->clock?->now();
+        $now = $this->sampleTime();
         $missing = [];
         $current = $path;
         while (!$this->exists($current, true)) {
@@ -226,7 +233,7 @@ final class MemoryStore
     public function delete(StoragePath $path, bool $directory, bool $recursive = false): void
     {
         if ($path->isRoot) throw new InvalidOperationException('Cannot remove storage root.');
-        $now = $this->clock?->now();
+        $now = $this->sampleTime();
         $key = self::key($path);
         if (!array_key_exists($key, $this->nodes)) return;
         $this->requireNode($path, $directory);
@@ -259,7 +266,7 @@ final class MemoryStore
 
     public function transfer(StoragePath $source, StoragePath $destination, bool $directory, bool $move): void
     {
-        $now = $this->clock?->now();
+        $now = $this->sampleTime();
         $sourceKey = $this->requireNode($source, $directory);
         if ($source->isRoot || $source->equals($destination) || $source->isAncestorOf($destination)) {
             throw new InvalidOperationException('Invalid transfer destination.');
@@ -353,7 +360,7 @@ final class MemoryStore
         }
         // Source reads and clock sampling may run arbitrary code. Recheck destination
         // only after those calls, then publish without invoking user code.
-        $now = $this->clock?->now();
+        $now = $this->sampleTime();
         $parent = $this->requireParent($destination);
         if (array_key_exists(self::key($destination), $this->nodes)) {
             throw new EntryAlreadyExistsException('Destination already exists.');
