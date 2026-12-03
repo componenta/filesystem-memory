@@ -33,3 +33,5 @@ Run 46915411595 verified the post-rewind validation on PHP 8.4 and 8.5, includin
 The core fixture now includes per-part type, nonempty string, line/chunk and cumulative byte-budget verification in `FileIterator`, together with directory cursor lifecycle regressions. All production dependency constraints remain unchanged.
 
 Core integration fixture includes whole-path validation, equivalent join admission and inline iterator checks. The production constraints are unchanged; CI exercises the same Memory behavior against the optimized Core revision.
+
+The logical quota audit exercises replacement, append, copy/move, recursive deletion, stream ownership, and reentrant import publication. Run 47203502511 detected 86 of 88 generated operator mutations; the quota comparison survivor (> versus >=) exposed a missing exact-remaining-capacity import assertion. The follow-up tests exact capacity and zero-byte imports. The older clockless touchDirectory allocation guard remains a candidate equivalent mutation at the public metadata boundary, not a silently excluded mutant.

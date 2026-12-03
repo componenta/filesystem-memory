@@ -189,4 +189,15 @@ rejects('import explicit budget tighter than quota',SizeLimitExceededException::
 ok('quota import exact content',null,static fn()=>$importQuota->directory('import')->importFrom($source->directory('tree'),maxBytes:4));
 rejects('quota import charges total',SizeLimitExceededException::class,static fn()=>$importQuota->file('extra')->write('xx'));
 ok('quota import data',['/import'=>null,'/import/a'=>'1234'],static fn()=>snapshot($importQuota));
+// Absolute and remaining capacity are distinct. Exact import must be valid
+// even when the remaining capacity becomes zero, including empty trees.
+$exactImport=new MemoryFilesystem($factory,maxStoredBytes:5);
+ok('exact import existing byte',null,static fn()=>$exactImport->file('existing')->write('x'));
+ok('exact remaining import',null,static fn()=>$exactImport->directory('import')->importFrom($source->directory('tree')));
+rejects('exact import leaves no capacity',SizeLimitExceededException::class,static fn()=>$exactImport->file('extra')->write('x'));
+$source->directory('empty')->create();$source->file('empty/a')->write('');
+ok('zero remaining empty tree import',null,static fn()=>$exactImport->directory('empty')->importFrom($source->directory('empty')));
+ok('zero quota empty tree import',null,static fn()=>$zero->directory('empty-tree')->importFrom($source->directory('empty')));
+rejects('zero quota nonempty tree import',SizeLimitExceededException::class,static fn()=>$zero->directory('overflow')->importFrom($source->directory('tree')));
+ok('exact import preserves content',['/empty'=>null,'/empty/a'=>'','/existing'=>'x','/import'=>null,'/import/a'=>'1234'],static fn()=>snapshot($exactImport));
 printf("PASS memory public store invariants: %d checks\n",$checks);
