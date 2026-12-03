@@ -26,6 +26,7 @@
     },
     "scripts": {
         "test": [
+            "@php tests/timestamps.php",
             "@php tests/store-invariants.php",
             "@php tests/stream-failures.php"
         ],
