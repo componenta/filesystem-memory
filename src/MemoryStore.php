@@ -266,10 +266,14 @@ final class MemoryStore
         if (array_key_exists($destinationKey, $this->nodes)) throw new EntryAlreadyExistsException('Destination already exists.');
         $keys = $this->subtree($sourceKey);
         // Validate every derived destination before mutation (including path byte limits).
-        $plan = [];
+        // Parallel packed lists avoid one PHP hash table per planned entry.
+        // All columns are appended together; content and metadata are frozen
+        // before publication, just as in the former tuple-based plan.
+        $targets = $contents = $parents = $metadataPlan = [];
         $capacity = $this->remainingBytes;
+        $prefixLength = strlen($sourceKey);
         foreach ($keys as $key) {
-            $target = $destinationKey . substr($key, strlen($sourceKey));
+            $target = $destinationKey . substr($key, $prefixLength);
             $targetPath = self::path($target);
             $parent = $targetPath->parent ?? throw new \LogicException('Unexpected root.');
             $content = $this->nodes[$key];
@@ -280,9 +284,14 @@ final class MemoryStore
             }
             $metadata = $move ? ($this->metadata[$key] ?? null)
                 : self::newMetadata($content, $now);
-            $plan[] = [$target, $content, self::key($parent), $metadata];
+            $targets[] = $target;
+            $contents[] = $content;
+            $parents[] = self::key($parent);
+            $metadataPlan[] = $metadata;
         }
-        foreach ($plan as [$target, $content, $parent, $metadata]) $this->add($target, $content, $parent, $metadata);
+        foreach ($targets as $i => $target) {
+            $this->add($target, $contents[$i], $parents[$i], $metadataPlan[$i]);
+        }
         $this->remainingBytes = $capacity;
         $this->touchDirectory($destinationParent, $now);
         if ($move) {
@@ -307,7 +316,9 @@ final class MemoryStore
         if (array_key_exists(self::key($destination), $this->nodes)) throw new EntryAlreadyExistsException('Destination already exists.');
         $plan = DirectoryTreePlan::build($source, $destination, $maxEntries);
         $remaining = $maxBytes;
-        $data = [];
+        // Keep the content snapshot and plan alive across the same
+        // source reads and clock callback, without per-entry data tuples.
+        $targets = $contents = $parents = [];
         foreach ($plan as [$target, $entry]) {
             $content = $entry === true ? null : $entry->read($remaining);
             if ($content !== null && $remaining !== null) {
@@ -316,7 +327,9 @@ final class MemoryStore
                 $remaining -= $size;
             }
             $parent = $target->parent ?? throw new \LogicException('Unexpected root.');
-            $data[] = [self::key($target), $content, self::key($parent)];
+            $targets[] = self::key($target);
+            $contents[] = $content;
+            $parents[] = self::key($parent);
         }
         // Source reads and clock sampling may run arbitrary code. Recheck destination
         // only after those calls, then publish without invoking user code.
@@ -331,8 +344,9 @@ final class MemoryStore
         if ($this->remainingBytes !== null && $charge > $this->remainingBytes) {
             throw new SizeLimitExceededException('Memory storage byte quota exceeded.');
         }
-        foreach ($data as [$key, $content, $parentKey]) {
-            $this->add($key, $content, $parentKey, self::newMetadata($content, $now));
+        foreach ($targets as $i => $key) {
+            $content = $contents[$i];
+            $this->add($key, $content, $parents[$i], self::newMetadata($content, $now));
         }
         if ($this->remainingBytes !== null) $this->remainingBytes -= $charge;
         $this->touchDirectory($parent, $now);

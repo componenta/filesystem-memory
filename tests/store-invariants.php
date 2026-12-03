@@ -210,13 +210,20 @@ function storeSnapshot(object $store):array{
     for($i=0;$i<count($queue);++$i){
         foreach($store->children($queue[$i]) as [$path,$directory]){
             if(isset($snapshot[$path->value]))throw new RuntimeException('Duplicate child index.');
+            $metadata=$directory?$store->directoryMetadata($path):$store->metadata($path);
             $snapshot[$path->value]=[$directory,$directory?null:$store->read($path),
-                $directory?$store->directoryMetadata($path)->modifiedAt?->format('U.u'):$store->metadata($path)->size];
+                $directory?null:$metadata->size,$metadata->createdAt?->format('U.u'),
+                $metadata->modifiedAt?->format('U.u'),$metadata->accessedAt?->format('U.u')];
             if($directory)$queue[]=$path;
         }
     }
     return $snapshot;
 }
+$importFixture=new MemoryFilesystem($factory);
+$importFixture->directory('src/0/é')->create(true);
+$importFixture->directory('src/empty')->create();
+$importFixture->file('src/0/é/0')->write("binary\0");
+$importFixture->file('src/empty-file')->write('');
 $sequence=[
     static fn($s)=>$s->createDirectory(new StoragePath('0/é/深'),true),
     static fn($s)=>$s->createDirectory(new StoragePath('1'),false),
@@ -234,6 +241,21 @@ $sequence=[
     static fn($s)=>$s->delete(new StoragePath('1'),true,true),
     static fn($s)=>$s->write(new StoragePath('0'),str_repeat('x',64),WriteMode::Create),
     static fn($s)=>$s->delete(new StoragePath('0'),false),
+    // A late destination-path failure must leave the entire source intact.
+    static fn($s)=>$s->createDirectory(new StoragePath('path/sub'),true),
+    static fn($s)=>$s->write(new StoragePath('path/sub/f'),'x',WriteMode::Create),
+    static fn($s)=>$s->transfer(new StoragePath('path'),new StoragePath(str_repeat('x',4096)),true,false),
+    static fn($s)=>$s->transfer(new StoragePath('path'),new StoragePath(str_repeat('x',4096)),true,true),
+    static fn($s)=>$s->delete(new StoragePath('path'),true,true),
+    // Entry and byte budgets fail before any target becomes visible.
+    static fn($s)=>$s->importTree($importFixture->directory('src'),new StoragePath('import'),3,null),
+    static fn($s)=>$s->importTree($importFixture->directory('src'),new StoragePath('import'),null,6),
+    static fn($s)=>$s->importTree($importFixture->directory('src'),new StoragePath('import'),6,7),
+    static fn($s)=>$s->importTree($importFixture->directory('src'),new StoragePath('import'),null,null),
+    static fn($s)=>$s->write(new StoragePath('full'),str_repeat('x',58),WriteMode::Create),
+    static fn($s)=>$s->write(new StoragePath('full'),str_repeat('x',57),WriteMode::Create),
+    static fn($s)=>$s->delete(new StoragePath('import'),true,true),
+    static fn($s)=>$s->delete(new StoragePath('full'),false),
 ];
 foreach($sequence as $step=>$operation){
     $observed=[];
