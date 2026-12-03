@@ -329,4 +329,58 @@ if($oldLimit!==false&&ini_set('pcre.backtrack_limit','0')!==false){
     }
 }
 
+// A ClockInterface can return a DateTimeImmutable subclass that skipped
+// the parent constructor. PHP's type system admits it, but copying its
+// time value raises DateObjectError. The clock must fail before mutation.
+$invalidClock=new class implements \Psr\Clock\ClockInterface {
+    public bool $invalid=false;
+    public int $calls=0;
+    public function now():DateTimeImmutable{
+        ++$this->calls;
+        return $this->invalid
+            ?new class extends DateTimeImmutable { public function __construct(){} }
+            :new DateTimeImmutable('2026-12-04T00:00:00Z');
+    }
+};
+$clockOperations=[
+    'file deletion'=>static fn($s)=>$s->file('file')->delete(),
+    'empty directory deletion'=>static fn($s)=>$s->directory('empty')->delete(),
+    'tree deletion'=>static fn($s)=>$s->directory('tree')->deleteRecursively(),
+    'file move'=>static fn($s)=>$s->file('file')->moveTo(new StoragePath('moved')),
+    'tree move'=>static fn($s)=>$s->directory('tree')->moveTo(new StoragePath('moved')),
+    'file replacement'=>static fn($s)=>$s->file('file')->write('xy'),
+    'file creation'=>static fn($s)=>$s->file('new')->write(''),
+    'append'=>static fn($s)=>$s->file('file')->append(''),
+    'exclusive mkdir'=>static fn($s)=>$s->directory('new')->createExclusive(),
+    'recursive mkdir'=>static fn($s)=>$s->directory('new/sub')->create(true),
+    'copy empty directory'=>static fn($s)=>$s->directory('empty')->copyTo(new StoragePath('copied')),
+    'import empty directory'=>static fn($s)=>$s->directory('imported')->importFrom($groups->directory('source/0'),maxBytes:0),
+];
+foreach($clockOperations as $name=>$operation){
+    $invalidClock->invalid=false;
+    $s=new MemoryFilesystem($factory,$invalidClock,maxStoredBytes:4);
+    $s->file('file')->write('x');
+    $s->directory('empty')->create();
+    $s->directory('tree/sub')->create(true);
+    $s->file('tree/sub/f')->write('abc');
+    // Keep an independent empty source so import reaches clock sampling.
+    $source=new MemoryFilesystem($factory);
+    $source->directory('empty')->create();
+    if($name==='import empty directory')$operation=static fn($s)=>$s->directory('imported')->importFrom($source->directory('empty'),maxBytes:0);
+    $before=snapshot($s);
+    $rootMetadata=$s->root->metadata();
+    $calls=$invalidClock->calls;
+    $invalidClock->invalid=true;
+    try{
+        rejects('invalid clock: '.$name,\DateObjectError::class,static function()use($operation,$s):void{$operation($s);});
+    }finally{$invalidClock->invalid=false;}
+    ok('clock sampled once: '.$name,$calls+1,static fn()=>$invalidClock->calls);
+    ok('invalid clock leaves namespace: '.$name,$before,static fn()=>snapshot($s));
+    ok('invalid clock leaves root timestamps: '.$name,$rootMetadata,static fn()=>$s->root->metadata());
+    rejects('invalid clock leaves quota: '.$name,SizeLimitExceededException::class,static fn()=>$s->file('extra')->write('x'));
+    $s->directory('tree')->deleteRecursively();
+    $s->file('replacement')->write('abc');
+    ok('quota reused after clock recovery: '.$name,'abc',static fn()=>$s->file('replacement')->read());
+}
+
 printf("PASS memory public store invariants: %d checks\n",$checks);
