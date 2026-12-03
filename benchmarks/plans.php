@@ -4,23 +4,26 @@ declare(strict_types=1);
 
 use Componenta\Filesystem\{StoragePath,WriteMode};
 use Componenta\Filesystem\Exception\SizeLimitExceededException;
-use Componenta\Filesystem\Memory\{MemoryFilesystem,MemoryStore,PreviousPlanMemoryStore};
+use Componenta\Filesystem\Memory\{MemoryFilesystem,MemoryStore,PreviousPlanMemoryStore,PreviousPackedMemoryStore};
 
 require dirname(__DIR__).'/vendor/autoload.php';
 require __DIR__.'/Fixtures/PreviousPlanMemoryStore.php';
+require __DIR__.'/Fixtures/PreviousPackedMemoryStore.php';
 
 $count=20000;
 $factory=new \GuzzleHttp\Psr7\HttpFactory();
 $source=new MemoryFilesystem($factory);
 $source->directory('tree/0/é')->create(true);
 for($i=0;$i<$count;++$i)$source->file('tree/0/é/f-'.$i)->write('x');
-$classes=['previous'=>PreviousPlanMemoryStore::class,'current'=>MemoryStore::class];
+$classes=['previous'=>PreviousPlanMemoryStore::class,'packed'=>PreviousPackedMemoryStore::class,'current'=>MemoryStore::class];
 $report=[];
 foreach(['move','copy','import'] as $operation){
-    $samples=['previous'=>[],'current'=>[]];$peaks=$samples;
+    $samples=['previous'=>[],'packed'=>[],'current'=>[]];$peaks=$samples;
     $capacity=$operation==='copy'?2*$count:$count;
     for($round=-1;$round<7;++$round){
-        $variants=$round%2===0?$classes:array_reverse($classes,true);
+        // Rotate all three variants rather than always timing packed second.
+        $offset=($round+1)%count($classes);
+        $variants=array_slice($classes,$offset,null,true)+array_slice($classes,0,$offset,true);
         foreach($variants as $variant=>$class){
             $store=new $class(null,$capacity);
             if($operation!=='import'){
@@ -53,7 +56,7 @@ foreach(['move','copy','import'] as $operation){
     }
     $medians=[];foreach($samples as $variant=>$times){sort($times,SORT_NUMERIC);$medians[$variant]=$times[3];}
     $report[$operation]=['entries'=>$count,'medianSeconds'=>$medians,'samplesSeconds'=>$samples,'peakAdditionalPhpBytes'=>$peaks];
-    printf("MEMORY PLAN BENCH %s: previous %.3f ms; current %.3f ms; speedup %.3fx; peak bytes %d -> %d\n",$operation,1000*$medians['previous'],1000*$medians['current'],$medians['previous']/$medians['current'],max($peaks['previous']),max($peaks['current']));
+    printf("MEMORY PLAN BENCH %s: previous %.3f ms; packed %.3f ms; current %.3f ms; packed speedup %.3fx; peak bytes %d -> %d -> %d\n",$operation,1000*$medians['previous'],1000*$medians['packed'],1000*$medians['current'],$medians['packed']/$medians['current'],max($peaks['previous']),max($peaks['packed']),max($peaks['current']));
 }
 $output=dirname(__DIR__).'/.coverage';
 if(!is_dir($output)&&!mkdir($output,0700))throw new RuntimeException('Cannot create report directory.');

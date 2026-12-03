@@ -272,6 +272,8 @@ final class MemoryStore
         $targets = $contents = $parents = $metadataPlan = [];
         $capacity = $this->remainingBytes;
         $prefixLength = strlen($sourceKey);
+        $previousParentValue = null;
+        $previousParentKey = '';
         foreach ($keys as $key) {
             $target = $destinationKey . substr($key, $prefixLength);
             $targetPath = self::path($target);
@@ -286,7 +288,13 @@ final class MemoryStore
                 : self::newMetadata($content, $now);
             $targets[] = $target;
             $contents[] = $content;
-            $parents[] = self::key($parent);
+            // Siblings share the same validated parent string. Reuse its
+            // rooted key rather than allocating another identical string.
+            if ($parent->value !== $previousParentValue) {
+                $previousParentValue = $parent->value;
+                $previousParentKey = self::key($parent);
+            }
+            $parents[] = $previousParentKey;
             $metadataPlan[] = $metadata;
         }
         foreach ($targets as $i => $target) {
@@ -319,6 +327,8 @@ final class MemoryStore
         // Keep the content snapshot and plan alive across the same
         // source reads and clock callback, without per-entry data tuples.
         $targets = $contents = $parents = [];
+        $previousParentValue = null;
+        $previousParentKey = '';
         foreach ($plan as [$target, $entry]) {
             $content = $entry === true ? null : $entry->read($remaining);
             if ($content !== null && $remaining !== null) {
@@ -329,7 +339,11 @@ final class MemoryStore
             $parent = $target->parent ?? throw new \LogicException('Unexpected root.');
             $targets[] = self::key($target);
             $contents[] = $content;
-            $parents[] = self::key($parent);
+            if ($parent->value !== $previousParentValue) {
+                $previousParentValue = $parent->value;
+                $previousParentKey = self::key($parent);
+            }
+            $parents[] = $previousParentKey;
         }
         // Source reads and clock sampling may run arbitrary code. Recheck destination
         // only after those calls, then publish without invoking user code.

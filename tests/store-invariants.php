@@ -268,4 +268,34 @@ foreach($sequence as $step=>$operation){
 }
 ok('store root remains empty',[],static fn()=>storeSnapshot($stores[1]));
 
+// Parent-key reuse is operation-local. Alternate sibling groups, numeric
+// and Unicode parents, then verify every group independently after copy,
+// move, import and quota release.
+$groups=new MemoryFilesystem($factory);
+$groups->directory('source')->create();
+foreach(['0','00','é','😀'] as $name){
+    $groups->directory('source/'.$name)->create();
+    foreach(['0','1','é'] as $file)$groups->file('source/'.$name.'/'.$file)->write($name."\0".$file);
+}
+$parentSequence=[
+    static fn($s)=>$s->importTree($groups->directory('source'),new StoragePath('tree'),null,null),
+    static fn($s)=>$s->transfer(new StoragePath('tree'),new StoragePath('copy'),true,false),
+    static fn($s)=>$s->transfer(new StoragePath('copy'),new StoragePath('moved'),true,true),
+    static fn($s)=>$s->delete(new StoragePath('tree'),true,true),
+    static fn($s)=>$s->delete(new StoragePath('moved'),true,true),
+    static fn($s)=>$s->write(new StoragePath('all'),str_repeat('x',256),WriteMode::Create),
+    static fn($s)=>$s->delete(new StoragePath('all'),false),
+];
+$groupStores=array_map(static fn(string $class)=>new $class($clock,256),$types);
+foreach($parentSequence as $step=>$operation){
+    $observed=[];
+    foreach($groupStores as $store){
+        try{$operation($store);$outcome=['ok'];}
+        catch(Throwable $e){$outcome=[$e::class,$e->getMessage()];}
+        $observed[]=[$outcome,storeSnapshot($store)];
+    }
+    ok('parent group differential step '.$step,$observed[0],static fn()=>$observed[1]);
+}
+ok('all groups removed',[],static fn()=>storeSnapshot($groupStores[1]));
+
 printf("PASS memory public store invariants: %d checks\n",$checks);
