@@ -27,6 +27,7 @@
     "scripts": {
         "test": [
             "@php tests/store-invariants.php",
+            "@php tests/quota-model.php",
             "@php tests/stream-failures.php"
         ],
         "analyse": "@php vendor/bin/phpstan analyse src --level=max --no-progress",
