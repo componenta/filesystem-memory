@@ -100,6 +100,8 @@ final class MemoryFile implements ConditionalWritableFileInterface, ConditionalS
     }
     public function writeStreamWithMode(StreamInterface $stream, WriteMode $mode, ?int $maxBytes = null): void
     {
+        $capacity = $this->store->maxStoredBytes;
+        if ($capacity !== null) $maxBytes = min($maxBytes ?? $capacity, $capacity);
         try { $content = StreamReader::read($stream, $maxBytes, StreamReadMode::Consume); }
         catch (StreamSizeLimitException $e) { throw new SizeLimitExceededException('Stream exceeds byte limit.', previous: $e); }
         catch (\RuntimeException $e) { throw new WriteException('Cannot consume input stream.', previous: $e); }

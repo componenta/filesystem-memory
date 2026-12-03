@@ -5,7 +5,12 @@ declare(strict_types=1);
 return [
     ['create-overwrites','src/MemoryStore.php','if ($exists && $mode === WriteMode::Create)','if (false)','tests/timestamps.php'],
     ['replace-creates','src/MemoryStore.php','if (!$exists && $mode === WriteMode::Replace)','if (false)','tests/timestamps.php'],
-    ['append-loses-prefix','src/MemoryStore.php','$content = $this->read($path) . $content;','$content = $content;','tests/timestamps.php'],
+    ['append-loses-prefix','src/MemoryStore.php','$content = $prefix . $content;','$content = $content;','tests/timestamps.php'],
+    ['quota-replacement-charge','src/MemoryStore.php','$available -= $size;','/* bytes not charged */','tests/store-invariants.php'],
+    ['quota-copy-charge','src/MemoryStore.php','$capacity -= $size;','/* copy bytes not charged */','tests/store-invariants.php'],
+    ['quota-delete-release','src/MemoryStore.php',"\$available += strlen(\$this->nodes[\$node] ?? '');","\$available += 0;",'tests/store-invariants.php'],
+    ['quota-import-late-check','src/MemoryStore.php','$charge > $this->remainingBytes','false','tests/store-invariants.php'],
+    ['quota-import-charge','src/MemoryStore.php','$this->remainingBytes -= $charge;','/* import bytes not charged */','tests/store-invariants.php'],
     ['move-keeps-source','src/MemoryStore.php','foreach (array_reverse($keys) as $key) $this->remove($key);','/* source deletion skipped */','tests/timestamps.php'],
     ['aggregate-byte-budget','src/MemoryStore.php','$remaining -= $size;','/* aggregate size not charged */','tests/timestamps.php'],
     ['import-late-collision', 'src/MemoryStore.php', "if (array_key_exists(self::key(\$destination), \$this->nodes)) {\n            throw new EntryAlreadyExistsException('Destination already exists.');\n        }", '/* late condition skipped */', 'tests/timestamps.php'],

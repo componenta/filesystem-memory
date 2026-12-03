@@ -18,8 +18,15 @@ final class MemoryStore
     /** @var array<string, FileMetadata|DirectoryMetadata> Clock observations and explicit timestamp updates. */
     private array $metadata = [];
 
-    public function __construct(private readonly ?ClockInterface $clock = null)
+    /** Null disables logical content accounting. */
+    private ?int $remainingBytes;
+
+    public function __construct(private readonly ?ClockInterface $clock = null, public readonly ?int $maxStoredBytes = null)
     {
+        if ($maxStoredBytes !== null && $maxStoredBytes < 0) {
+            throw new \InvalidArgumentException('Storage byte quota must be nonnegative.');
+        }
+        $this->remainingBytes = $maxStoredBytes;
         if ($clock !== null) {
             $now = $clock->now();
             $this->metadata['/'] = new DirectoryMetadata($now, $now);
@@ -120,6 +127,15 @@ final class MemoryStore
         if ($exists && $mode === WriteMode::Create) throw new EntryAlreadyExistsException('Destination already exists.');
         if ($exists && $this->nodes[$key] === null) throw new EntryTypeMismatchException('Cannot write a directory.');
         if (!$exists && $mode === WriteMode::Replace) throw new EntryNotFoundException('File does not exist.');
+        $available = $this->remainingBytes;
+        if ($available !== null) {
+            // Previous content already counts against the quota; it can be
+            // replaced without allocating that logical capacity a second time.
+            if ($exists) $available += strlen($this->nodes[$key] ?? '');
+            $size = strlen($content);
+            if ($size > $available) throw new SizeLimitExceededException('Memory storage byte quota exceeded.');
+            $available -= $size;
+        }
         $previous = $this->metadata[$key] ?? null;
         $metadata = $now === null && $previous === null ? null : new FileMetadata(
             strlen($content),
@@ -134,13 +150,20 @@ final class MemoryStore
             $this->add($key, $content, $parent, $metadata);
             $this->touchDirectory($parent, $now);
         }
+        $this->remainingBytes = $available;
     }
 
     public function append(StoragePath $path, string $content): void
     {
         $now = $this->clock?->now();
         $key = self::key($path);
-        if (array_key_exists($key, $this->nodes)) $content = $this->read($path) . $content;
+        if (array_key_exists($key, $this->nodes)) {
+            $prefix = $this->read($path);
+            if ($this->remainingBytes !== null && strlen($content) > $this->remainingBytes) {
+                throw new SizeLimitExceededException('Memory storage byte quota exceeded.');
+            }
+            $content = $prefix . $content;
+        }
         $this->writeAt($path, $content, WriteMode::Upsert, $now);
     }
 
@@ -205,7 +228,12 @@ final class MemoryStore
             throw new DirectoryNotEmptyException('Directory is not empty.');
         }
         $keys = $this->subtree($key);
-        foreach (array_reverse($keys) as $node) $this->remove($node);
+        $available = $this->remainingBytes;
+        foreach (array_reverse($keys) as $node) {
+            if ($available !== null) $available += strlen($this->nodes[$node] ?? '');
+            $this->remove($node);
+        }
+        $this->remainingBytes = $available;
         $this->touchDirectory(self::key($path->parent ?? throw new \LogicException('Unexpected root.')), $now);
     }
 
@@ -232,16 +260,23 @@ final class MemoryStore
         $keys = $this->subtree($sourceKey);
         // Validate every derived destination before mutation (including path byte limits).
         $plan = [];
+        $capacity = $this->remainingBytes;
         foreach ($keys as $key) {
             $target = $destinationKey . substr($key, strlen($sourceKey));
             $targetPath = self::path($target);
             $parent = $targetPath->parent ?? throw new \LogicException('Unexpected root.');
             $content = $this->nodes[$key];
+            if (!$move && $content !== null && $capacity !== null) {
+                $size = strlen($content);
+                if ($size > $capacity) throw new SizeLimitExceededException('Memory storage byte quota exceeded.');
+                $capacity -= $size;
+            }
             $metadata = $move ? ($this->metadata[$key] ?? null)
                 : self::newMetadata($content, $now);
             $plan[] = [$target, $content, self::key($parent), $metadata];
         }
         foreach ($plan as [$target, $content, $parent, $metadata]) $this->add($target, $content, $parent, $metadata);
+        $this->remainingBytes = $capacity;
         $this->touchDirectory($destinationParent, $now);
         if ($move) {
             foreach (array_reverse($keys) as $key) $this->remove($key);
@@ -258,6 +293,9 @@ final class MemoryStore
     public function importTree(DirectoryInterface $source, StoragePath $destination, ?int $maxEntries, ?int $maxBytes): void
     {
         DirectoryTreePlan::validateLimits($maxEntries, $maxBytes);
+        // No incoming tree can fit if its content alone exceeds total capacity,
+        // even if source callbacks release all other stored content.
+        if ($this->maxStoredBytes !== null) $maxBytes = min($maxBytes ?? $this->maxStoredBytes, $this->maxStoredBytes);
         $this->requireParent($destination);
         if (array_key_exists(self::key($destination), $this->nodes)) throw new EntryAlreadyExistsException('Destination already exists.');
         $plan = DirectoryTreePlan::build($source, $destination, $maxEntries);
@@ -280,9 +318,16 @@ final class MemoryStore
         if (array_key_exists(self::key($destination), $this->nodes)) {
             throw new EntryAlreadyExistsException('Destination already exists.');
         }
+        $charge = ($maxBytes ?? 0) - ($remaining ?? 0);
+        // Source reads and the clock may have changed capacity. Revalidate it
+        // immediately before publishing, with no callbacks in the commit.
+        if ($this->remainingBytes !== null && $charge > $this->remainingBytes) {
+            throw new SizeLimitExceededException('Memory storage byte quota exceeded.');
+        }
         foreach ($data as [$key, $content, $parentKey]) {
             $this->add($key, $content, $parentKey, self::newMetadata($content, $now));
         }
+        if ($this->remainingBytes !== null) $this->remainingBytes -= $charge;
         $this->touchDirectory($parent, $now);
     }
 }

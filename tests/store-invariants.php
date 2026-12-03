@@ -118,4 +118,69 @@ ok('clocked exclusive directory creation',null,static fn()=>$timed->directory('e
 ok('exclusive creation metadata','2026-01-01',static fn()=>$timed->directory('exclusive')->metadata()->createdAt?->format('Y-m-d'));
 ok('clocked directory copy','copied',static fn()=>$timed->directory('exclusive')->copyTo(new StoragePath('copied'))->path->value);
 ok('copied directory metadata','2026-01-01',static fn()=>$timed->directory('copied')->metadata()->createdAt?->format('Y-m-d'));
+// Optional logical byte quota: replacements reuse capacity, copies charge
+// logical bytes even when PHP strings share storage, moves do not, and deletion
+// releases exactly the content removed. Rejected operations preserve state.
+rejects('negative quota',InvalidArgumentException::class,static fn()=>new MemoryFilesystem($factory,maxStoredBytes:-1));
+$q=new MemoryFilesystem($factory,maxStoredBytes:5);
+ok('configured quota',5,static fn()=>$q->maxStoredBytes);
+ok('quota first file',null,static fn()=>$q->file('a')->write('abc'));
+ok('quota exact total',null,static fn()=>$q->file('b')->write('xy'));
+rejects('quota append refusal',SizeLimitExceededException::class,static fn()=>$q->file('a')->append('!'));
+rejects('quota replacement refusal',SizeLimitExceededException::class,static fn()=>$q->file('a')->write('abcd'));
+rejects('quota creation refusal',SizeLimitExceededException::class,static fn()=>$q->file('c')->write('!'));
+ok('quota rejection leaves data',['/a'=>'abc','/b'=>'xy'],static fn()=>snapshot($q));
+ok('quota replacement releases bytes',null,static fn()=>$q->file('a')->write('a'));
+ok('quota native copy','c',static fn()=>$q->file('a')->copyTo(new StoragePath('c'))->path->value);
+rejects('quota copy charges logical bytes',SizeLimitExceededException::class,static fn()=>$q->file('b')->copyTo(new StoragePath('overflow')));
+ok('quota move is free','moved',static fn()=>$q->file('c')->moveTo(new StoragePath('moved'))->path->value);
+ok('quota append exact',null,static fn()=>$q->file('b')->append('z'));
+rejects('quota full after append',SizeLimitExceededException::class,static fn()=>$q->file('b')->append('!'));
+ok('quota deletion releases bytes',null,static fn()=>$q->file('a')->delete());
+ok('quota released byte reused',null,static fn()=>$q->file('d')->write('d'));
+ok('quota final namespace',['/b'=>'xyz','/d'=>'d','/moved'=>'a'],static fn()=>snapshot($q));
+
+$treeQuota=new MemoryFilesystem($factory,maxStoredBytes:8);
+ok('quota tree create',null,static fn()=>$treeQuota->directory('tree/sub')->create(true));
+ok('quota tree content a',null,static fn()=>$treeQuota->file('tree/a')->write('1234'));
+ok('quota tree content b',null,static fn()=>$treeQuota->file('tree/sub/b')->write('567'));
+rejects('quota rejects complete tree copy',SizeLimitExceededException::class,static fn()=>$treeQuota->directory('tree')->copyTo(new StoragePath('copy')));
+ok('quota no partial tree copy',false,static fn()=>$treeQuota->directory('copy')->exists());
+ok('quota tree move','moved',static fn()=>$treeQuota->directory('tree')->moveTo(new StoragePath('moved'))->path->value);
+ok('quota recursive deletion',null,static fn()=>$treeQuota->directory('moved')->deleteRecursively());
+ok('quota all tree capacity released',null,static fn()=>$treeQuota->file('all')->write('12345678'));
+
+$zero=new MemoryFilesystem($factory,maxStoredBytes:0);
+ok('zero quota empty file',null,static fn()=>$zero->file('empty')->write(''));
+ok('zero quota empty file copy','copied',static fn()=>$zero->file('empty')->copyTo(new StoragePath('copied'))->path->value);
+rejects('zero quota nonempty refusal',SizeLimitExceededException::class,static fn()=>$zero->file('empty')->append('a'));
+$input=$factory->createStream('123456');
+try {
+    rejects('absolute stream quota',SizeLimitExceededException::class,static fn()=>$q->file('d')->writeStream($input));
+    ok('quota failed stream remains caller-owned',true,static fn()=>$input->isReadable());
+} finally { $input->close(); }
+ok('quota failed stream preserves old data','d',static fn()=>$q->file('d')->read());
+
+// Reentrant clock code can consume capacity between import preparation and
+// publication. Only the competing operation may commit if quota is exhausted.
+$source=new MemoryFilesystem($factory);
+$source->directory('tree')->create();
+$source->file('tree/a')->write('1234');
+$reentrantClock=new class implements \Psr\Clock\ClockInterface {
+    public ?Closure $before=null;
+    public function now(): DateTimeImmutable {
+        $callback=$this->before;$this->before=null;
+        if ($callback!==null) $callback();
+        return new DateTimeImmutable('2026-01-01T00:00:00Z');
+    }
+};
+$importQuota=new MemoryFilesystem($factory,$reentrantClock,maxStoredBytes:5);
+$reentrantClock->before=static fn()=>$importQuota->file('competing')->write('xx');
+rejects('quota rechecked after import callbacks',SizeLimitExceededException::class,static fn()=>$importQuota->directory('import')->importFrom($source->directory('tree')));
+ok('quota late failure preserves only competing data',['/competing'=>'xx'],static fn()=>snapshot($importQuota));
+ok('quota remove competitor',null,static fn()=>$importQuota->file('competing')->delete());
+rejects('import explicit budget tighter than quota',SizeLimitExceededException::class,static fn()=>$importQuota->directory('import')->importFrom($source->directory('tree'),maxBytes:3));
+ok('quota import exact content',null,static fn()=>$importQuota->directory('import')->importFrom($source->directory('tree'),maxBytes:4));
+rejects('quota import charges total',SizeLimitExceededException::class,static fn()=>$importQuota->file('extra')->write('xx'));
+ok('quota import data',['/import'=>null,'/import/a'=>'1234'],static fn()=>snapshot($importQuota));
 printf("PASS memory public store invariants: %d checks\n",$checks);

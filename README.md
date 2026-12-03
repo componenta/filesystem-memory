@@ -16,7 +16,7 @@ foreach ($file as $line) {
 
 Create parent directories explicitly. Files and directories share one logical namespace; a path cannot simultaneously identify both. Copies and moves are same-storage and fail when the destination exists. The root is not deletable or movable. `writeStream()` consumes from the current input position, never closes the input, and only updates storage after successful complete consumption. `readStream()` creates a separate stream over the content at read time. File iteration uses in-memory byte slices, not a cache of previously yielded values.
 
-Not durable, shared between workers, or suitable as production object storage. All content resides in process memory; read and write size budgets do not constitute a global storage quota. Use the adapter for development and contract verification. Other adapters must be tested independently.
+Not durable, shared between workers, or suitable as production object storage. All content resides in process memory. The optional logical byte quota described below is not a bound on PHP process memory. Use the adapter for development and contract verification. Other adapters must be tested independently.
 
 ## Development
 
@@ -62,3 +62,7 @@ Memory validates factory-created streams before handing ownership to the caller.
 `composer mutate:automatic` followed by `composer mutate:report` runs the shared Core automatic operator audit over all supported operator occurrences in this adapter's `src/`. Tests are not excluded based on coverage. The conservative kill ratio is restricted to the declared operator families and retains inconclusive outcomes; it is not a general MSI. The pinned development fixture includes the mutation tools. The ordinary CI gate still uses the targeted mutation manifest; the automatic audit is exercised on its dedicated audit branch.
 
 For a seekable factory-created read stream, Memory rewinds and then verifies `tell() === 0`; for a non-seekable stream, it checks the initial position directly. Both paths reject an unconfirmed start position before transferring ownership.
+
+## Optional logical content quota
+
+Pass `maxStoredBytes: 1048576` to `MemoryFilesystem` to cap the total logical byte lengths of stored files. The default `null` preserves unlimited behavior; zero permits only empty files. Negative quotas are invalid. Replacements reuse the previous file's capacity, appends charge added bytes, copies charge all copied contents even when PHP shares string allocations, moves do not change usage, and deletion releases removed content. Directory imports take the minimum of the explicit byte budget and total quota, then recheck available capacity after source/clock callbacks before publication. Stream input is additionally capped by the absolute quota but remains caller-owned. Exceeded quotas raise `SizeLimitExceededException` without partially publishing the requested mutation. Directories, path indexes, metadata, open streams, staging/read buffers, and PHP allocator overhead are not accounted; this is a logical quota, not an actual memory limit or an entry-count limit. The store is still process-local.

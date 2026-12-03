@@ -15,9 +15,12 @@ final class MemoryFilesystem implements WritableFilesystemInterface, DirectoryEn
     public MemoryDirectory $root { get => $this->directory(); }
     private readonly MemoryStore $store;
 
-    public function __construct(private readonly StreamFactoryInterface $streams, ?ClockInterface $clock = null)
-    {
-        $this->store = new MemoryStore($clock);
+    public function __construct(
+        private readonly StreamFactoryInterface $streams,
+        ?ClockInterface $clock = null,
+        public readonly ?int $maxStoredBytes = null,
+    ) {
+        $this->store = new MemoryStore($clock, $maxStoredBytes);
     }
 
     // A storage object identifies one mutable process-local backend. Do not copy or persist it implicitly.
