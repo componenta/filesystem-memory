@@ -317,7 +317,7 @@ final class MemoryStore
         $this->touchDirectory($destinationParent, $now);
         if ($move) {
             for ($i = count($keys) - 1; $i >= 0; --$i) $this->remove($keys[$i]);
-            $this->touchDirectory($sourceParent ?? throw new \LogicException('Missing source parent.'), $now);
+            $this->touchDirectory($sourceParent, $now);
         }
     }
 
