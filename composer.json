@@ -5,8 +5,8 @@
     "license": "MIT",
     "require": {
         "php": "^8.4",
-        "componenta/filesystem": "^1.0",
-        "componenta/stream-reader": "^1.0",
+        "componenta/filesystem": "^1.0.1",
+        "componenta/stream-reader": "^1.2",
         "psr/http-factory": "^1.1",
         "psr/clock": "^1.0"
     },
@@ -17,7 +17,8 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "1.0.x-dev"
+            "dev-main": "1.0.x-dev",
+            "dev-dev": "1.0.x-dev"
         }
     },
     "require-dev": {
