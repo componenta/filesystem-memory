@@ -10,6 +10,10 @@ use Componenta\Stdlib\{StreamReader, StreamReadMode};
 use Componenta\Stdlib\Exception\StreamSizeLimitException;
 use Psr\Http\Message\{StreamFactoryInterface, StreamInterface};
 
+use function min;
+use function strpos;
+use function substr;
+
 final class MemoryFile implements ConditionalWritableFileInterface, ConditionalStreamWritableFileInterface, AppendableFileInterface, DeletableFileInterface, RangeReadableFileInterface, CopyableFileInterface, MovableFileInterface, FileMetadataProviderInterface, FileReadSourceInterface, TimestampWritableEntryInterface
 {
     public string $name { get => $this->path->basename; }

@@ -30,7 +30,32 @@ function fails(string $type,callable $call): Throwable {
 // portable contract and fuzz suite. An extra empty element must be an
 // assertion failure, rather than a hang while collecting an infinite mutant.
 $bounds=new MemoryFilesystem($factory);
+same(null, $bounds->root->parent);
+same('', $bounds->directory('docs')->parent->path->value);
+same('docs', $bounds->directory('docs/notes')->parent->path->value);
+
+// An open listing skips removed names and does not pick up later additions.
+$snapshot = new MemoryFilesystem($factory);
+$snapshot->file('left')->write('a');
+$snapshot->file('right')->write('b');
+$cursor = $snapshot->root->getIterator()->getIterator();
+$cursor->rewind();
+$first = $cursor->current()->name;
+$snapshot->file($first === 'left' ? 'right' : 'left')->delete();
+$snapshot->file('later')->write('c');
+$cursor->next();
+same(false, $cursor->valid());
+same('c', $snapshot->file('later')->read());
+same($first === 'left' ? 'a' : 'b', $snapshot->file($first)->read());
+
 $boundaryFile=$bounds->file('boundary');
+fails(InvalidOperationException::class, static fn() => $bounds->file(new StoragePath()));
+fails(InvalidArgumentException::class, static fn() => iterator_to_array($boundaryFile->readChunks(0, null)));
+fails(InvalidArgumentException::class, static fn() => iterator_to_array($boundaryFile->readLines(0, null)));
+$boundaryFile->write("a\nbc\n");
+$lines = $boundaryFile->readLines(2, null);
+same("a\n", $lines->current());
+fails(SizeLimitExceededException::class, static fn() => $lines->next());
 foreach(['','x',"\n",'ab'] as $content){
     $boundaryFile->write($content);
     same($content,$boundaryFile->read(strlen($content)));

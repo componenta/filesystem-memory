@@ -99,6 +99,16 @@ $error=fails(ReadException::class,static fn()=>$file->readStream());
 same($faultFactory->failure,$error->getPrevious());
 same(null,$faultFactory->last);
 
+// Only ordinary runtime failures are wrapped. Preserve domain failures and
+// programming errors from the factory even when they occur after allocation.
+foreach ([new ReadException('source refused'), new LogicException('invalid factory state')] as $failure) {
+    $faultFactory->failure = $failure;
+    $faultFactory->mode = 'readable-fail';
+    same($failure, fails($failure::class, static fn() => $file->readStream()));
+    same(1, $faultFactory->last->closeCalls);
+    same("payload\0", $file->read());
+}
+
 $faultFactory->mode='rewind-fail';
 $faultFactory->failure=new RuntimeException('rewind failure');
 $faultFactory->closeFailure=new RuntimeException('close failure');

@@ -8,6 +8,9 @@ use Componenta\Filesystem\{DirectoryInterface, DirectoryMetadata, DirectoryTreeP
 use Psr\Clock\ClockInterface;
 use Componenta\Filesystem\Exception\{DirectoryNotEmptyException, EntryAlreadyExistsException, EntryNotFoundException, EntryTypeMismatchException, InvalidOperationException, SizeLimitExceededException};
 
+use function min;
+use function substr;
+
 /** @internal Indexed tree, string data for files, null for directories. */
 final class MemoryStore
 {
